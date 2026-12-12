@@ -1,0 +1,151 @@
+import { apportPour, additionner, MACROS_ZERO } from '../core/aliments';
+import type { Jour } from '../core/dates';
+import type { Macros } from '../core/objectif';
+import { COEFFICIENTS_DEFAUT, type Coefficients } from '../core/reglages';
+import { depuisCiqual, fusionnerCatalogue, type Aliment, type FichierCiqual } from './catalogue';
+import { Base, horodater, maintenant } from './db';
+import type { AlimentPerso, EntreeRepas, Enregistrement, PeseeEnr, Plat, Profil, Reglages, Seance } from './modele';
+
+export const db = new Base();
+
+const actifs = <T extends Enregistrement>(l: T[]) => l.filter((e) => !e.supprime);
+
+// ---- Profil et réglages ------------------------------------------------------------------
+
+export async function lireProfil(): Promise<Profil | undefined> {
+  const p = await db.profil.get('profil');
+  return p && !p.supprime ? p : undefined;
+}
+
+export async function enregistrerProfil(p: Omit<Profil, 'id' | 'creeLe' | 'modifieLe'>) {
+  const ancien = await db.profil.get('profil');
+  await db.profil.put(horodater<Profil>({ ...p, id: 'profil', creeLe: ancien?.creeLe }));
+}
+
+export async function lireCoefficients(): Promise<Coefficients> {
+  const r = await db.reglages.get('reglages');
+  return { ...COEFFICIENTS_DEFAUT, ...r?.coefficients };
+}
+
+export async function enregistrerCoefficients(coefficients: Coefficients) {
+  const ancien = await db.reglages.get('reglages');
+  await db.reglages.put(horodater<Reglages>({ id: 'reglages', creeLe: ancien?.creeLe, coefficients }));
+}
+
+// ---- Suppression douce et mise à jour -----------------------------------------------------
+
+type NomTableEnr = 'aliments' | 'plats' | 'entrees' | 'seances' | 'pesees';
+
+export async function supprimer(table: NomTableEnr, id: string) {
+  const t = db.table<Enregistrement, string>(table);
+  const e = await t.get(id);
+  if (e) await t.put({ ...e, supprime: true, modifieLe: maintenant() });
+}
+
+export async function mettreAJour<T extends Enregistrement>(table: NomTableEnr, e: T) {
+  await db.table<T, string>(table).put({ ...e, modifieLe: maintenant() });
+}
+
+// ---- Catalogue d'aliments -----------------------------------------------------------------
+
+let ciqual: Promise<{ aliments: Aliment[]; version: string }> | undefined;
+
+export function chargerCiqual() {
+  ciqual ??= fetch(`${import.meta.env.BASE_URL}ciqual-2025.json`)
+    .then((r) => r.json() as Promise<FichierCiqual>)
+    .then((f) => ({ aliments: f.aliments.map(depuisCiqual), version: f.version }));
+  return ciqual;
+}
+
+export async function catalogue(): Promise<Map<string, Aliment>> {
+  const [{ aliments }, perso] = await Promise.all([chargerCiqual(), db.aliments.toArray()]);
+  return fusionnerCatalogue(aliments, perso);
+}
+
+export async function modifierAliment(id: string, champs: Partial<AlimentPerso>) {
+  const ancien = await db.aliments.get(id);
+  await db.aliments.put(
+    horodater<AlimentPerso>({ source: id.startsWith('ciqual:') ? 'ciqual' : 'manuel', ...ancien, ...champs, id }),
+  );
+}
+
+// ---- Repas --------------------------------------------------------------------------------
+
+export async function entreesDuJour(jour: Jour): Promise<EntreeRepas[]> {
+  return actifs(await db.entrees.where('jour').equals(jour).toArray()).sort((a, b) => a.creeLe.localeCompare(b.creeLe));
+}
+
+export async function ajouterEntree(e: Omit<EntreeRepas, 'id' | 'creeLe' | 'modifieLe'>) {
+  await db.entrees.put(horodater<EntreeRepas>(e));
+}
+
+/** Identifiants des aliments et plats les plus récemment utilisés. */
+export async function recents(max = 30): Promise<string[]> {
+  const res: string[] = [];
+  await db.entrees
+    .orderBy('modifieLe')
+    .reverse()
+    .until(() => res.length >= max)
+    .each((e) => {
+      const id = e.alimentId ?? e.platId;
+      if (!e.supprime && id && !res.includes(id)) res.push(id);
+    });
+  return res;
+}
+
+export async function plats(): Promise<Plat[]> {
+  return actifs(await db.plats.toArray()).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+}
+
+export async function enregistrerPlat(p: Omit<Plat, 'id' | 'creeLe' | 'modifieLe'> & { id?: string; creeLe?: string }) {
+  await db.plats.put(horodater<Plat>(p));
+}
+
+/** Apport d'une entrée (aliment ou plat mis à l'échelle). */
+export function apportEntree(e: EntreeRepas, cat: Map<string, Aliment>, platsParId: Map<string, Plat>): Macros {
+  if (e.alimentId) {
+    const a = cat.get(e.alimentId);
+    if (!a) return MACROS_ZERO;
+    try {
+      return apportPour(e.quantite, e.type, a);
+    } catch {
+      return MACROS_ZERO;
+    }
+  }
+  const p = e.platId ? platsParId.get(e.platId) : undefined;
+  if (!p) return MACROS_ZERO;
+  const total = additionner(
+    p.lignes.map((l) => {
+      const a = cat.get(l.alimentId);
+      try {
+        return a ? apportPour(l.quantite, l.type, a) : MACROS_ZERO;
+      } catch {
+        return MACROS_ZERO;
+      }
+    }),
+  );
+  return {
+    kcal: total.kcal * e.quantite,
+    proteinesG: total.proteinesG * e.quantite,
+    lipidesG: total.lipidesG * e.quantite,
+    glucidesG: total.glucidesG * e.quantite,
+  };
+}
+
+// ---- Séances et pesées --------------------------------------------------------------------
+
+export async function seancesDuJour(jour: Jour): Promise<Seance[]> {
+  return actifs(await db.seances.where('jour').equals(jour).toArray()).sort((a, b) => a.creeLe.localeCompare(b.creeLe));
+}
+
+export async function enregistrerSeance(s: Omit<Seance, 'id' | 'creeLe' | 'modifieLe'> & { id?: string; creeLe?: string }) {
+  await db.seances.put(horodater<Seance>(s));
+}
+
+export async function pesees(): Promise<PeseeEnr[]> {
+  return actifs(await db.pesees.orderBy('dateHeure').toArray());
+}
+
+export async function ajouterPesee(dateHeure: string, poidsKg: number) {
+  await db.pesees.put(horodater<PeseeEnr>({ dateHeure, poidsKg }));
+}
