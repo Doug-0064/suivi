@@ -1,1 +1,56 @@
-# suivi
+# Suivi
+
+Application web progressive (PWA) de suivi : journal alimentaire, séances, objectif calorique du jour et poids.
+Elle s'installe sur Android depuis Chrome et fonctionne hors ligne. **Toutes les données restent sur le téléphone** :
+le site ne contient que le programme, et ne reçoit jamais de données.
+
+Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md). Ce dépôt contient la V1 (section 8).
+
+## Confidentialité
+
+Le dépôt est public : aucune valeur personnelle n'y entre, ni dans le code, ni dans les tests, ni dans la documentation,
+ni dans les messages de modification. Les valeurs réelles sont saisies dans l'application. Les tests utilisent
+uniquement le profil fictif de la section 4 (homme, 90 kg, 180 cm, 50 ans). Les fichiers `*-prive.*` et `*.xlsx`
+sont exclus par `.gitignore`, et un test vérifie qu'aucun n'est présent.
+
+## Développement
+
+```sh
+npm install
+npm test         # tests automatiques des calculs (sections 4 et 5), du catalogue et de la sauvegarde
+npm run dev      # serveur local
+npm run build    # version de production dans dist/
+```
+
+Outils : Vite, TypeScript, Preact, Dexie (IndexedDB), vite-plugin-pwa, Vitest.
+
+- `src/core/` : calculs purs, sans écran ni stockage (énergie, séances, objectif, macros, tendance, alertes, unités).
+- `src/data/` : stockage IndexedDB, catalogue d'aliments, sauvegarde et restauration par fusion.
+- `src/ui/` : écrans.
+- `tests/` : tests automatiques.
+
+La publication sur GitHub Pages se fait automatiquement à chaque modification de `main`, après les tests.
+
+## Données Ciqual
+
+`public/ciqual-2025.json` est généré à partir de la table Excel officielle :
+
+```sh
+python3 scripts/ciqual.py Table_Ciqual_2025_FR_2025_11_03.xlsx public/ciqual-2025.json
+```
+
+Source : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual. https://doi.org/10.57745/RDMHWY —
+réutilisation sous Licence Ouverte. Les fibres ne sont pas comptées dans les glucides de Ciqual : ce sont donc des
+glucides nets. « traces » est compté 0, « < x » est compté x/2, une valeur absente est signalée sur la fiche.
+Les poids unitaires préremplis (œuf 55 g, orange 150 g, clémentine 70 g, c. à s. d'huile 10 g…) sont des valeurs
+standards, corrigeables dans l'application.
+
+## Choix de calcul à connaître
+
+- Randonnée : la majoration de 15 % pour la descente s'applique à la montée seule (c'est ce qui donne l'exemple du cahier).
+- Les exemples du cahier sont arrondis ; les tests vérifient les valeurs exactes des formules (randonnée 583,6 kcal,
+  ski 2 196,8 kcal, renforcement et cardio 283,5 kcal).
+- Vélo : le contrôle de la formule de Keytel utilise un modèle physique (pente, roulement, air, rendement de 24 %),
+  dont les coefficients sont modifiables dans les réglages. Sans FC moyenne, c'est le modèle physique qui est retenu.
+- Rappel de pesée : une PWA sans serveur ne peut pas programmer de notification fiable ; l'application affiche un
+  rappel à l'ouverture après 10 jours sans pesée.

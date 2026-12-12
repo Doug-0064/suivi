@@ -1,0 +1,29 @@
+{
+  "name": "suivi",
+  "version": "1.0.0",
+  "description": "Journal alimentaire, séances et poids, hors ligne",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "ciqual": "python3 scripts/ciqual.py"
+  },
+  "keywords": [],
+  "author": "",
+  "dependencies": {
+    "dexie": "^4.4.7",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "type": "module",
+  "private": true
+}
