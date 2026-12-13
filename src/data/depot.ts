@@ -1,4 +1,4 @@
-import { apportPour, additionner, MACROS_ZERO } from '../core/aliments';
+import { apportPour, additionner, kcalCalculees, MACROS_ZERO, normaliser, type TypeUnite } from '../core/aliments';
 import type { Jour } from '../core/dates';
 import type { Macros } from '../core/objectif';
 import { COEFFICIENTS_DEFAUT, type Coefficients } from '../core/reglages';
@@ -152,4 +152,61 @@ export async function pesees(): Promise<PeseeEnr[]> {
 
 export async function ajouterPesee(dateHeure: string, poidsKg: number) {
   await db.pesees.put(horodater<PeseeEnr>({ dateHeure, poidsKg }));
+}
+
+// ---- Ajout et import d'aliments (V2) --------------------------------------------------------
+
+export interface AlimentSaisi {
+  nom: string;
+  kcal?: number | null;
+  proteines: number;
+  lipides: number;
+  glucides: number;
+  fibres?: number | null;
+  uniteDefaut?: TypeUnite;
+  poidsUnitaireG?: number;
+  libelleUnite?: string;
+  favori?: boolean;
+}
+
+/** Aliments ajoutés par l'utilisateur (hors préférences sur Ciqual), non supprimés. */
+export async function alimentsManuels(base: Base = db): Promise<AlimentPerso[]> {
+  return (await base.aliments.toArray()).filter((a) => !a.supprime && a.source !== 'ciqual' && !a.id.startsWith('ciqual:'));
+}
+
+/**
+ * Ajoute des aliments, ou met à jour un aliment déjà ajouté portant le même nom (sans accents ni casse).
+ * Les kcal absentes sont calculées. Renvoie le nombre d'ajouts et de mises à jour.
+ */
+export async function enregistrerAliments(liste: AlimentSaisi[], base: Base = db): Promise<{ ajoutes: number; misAJour: number; ids: string[] }> {
+  const existants = new Map((await alimentsManuels(base)).map((a) => [normaliser(a.nom ?? ''), a]));
+  let ajoutes = 0;
+  let misAJour = 0;
+  const ids: string[] = [];
+  const aEcrire: AlimentPerso[] = [];
+  for (const s of liste) {
+    const ancien = existants.get(normaliser(s.nom));
+    if (ancien) misAJour++;
+    else ajoutes++;
+    const kcal = s.kcal ?? kcalCalculees({ kcal: null, proteines: s.proteines, lipides: s.lipides, glucides: s.glucides, fibres: s.fibres ?? null });
+    const a = horodater<AlimentPerso>({
+      ...ancien,
+      source: 'manuel',
+      nom: s.nom,
+      kcal,
+      proteines: s.proteines,
+      lipides: s.lipides,
+      glucides: s.glucides,
+      fibres: s.fibres ?? null,
+      uniteDefaut: s.uniteDefaut ?? 'g',
+      poidsUnitaireG: s.poidsUnitaireG,
+      libelleUnite: s.libelleUnite,
+      favori: s.favori ?? ancien?.favori ?? false,
+    });
+    existants.set(normaliser(s.nom), a);
+    aEcrire.push(a);
+    ids.push(a.id);
+  }
+  await base.aliments.bulkPut(aEcrire);
+  return { ajoutes, misAJour, ids };
 }

@@ -13,7 +13,9 @@
   "author": "",
   "dependencies": {
     "dexie": "^4.4.7",
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "read-excel-file": "^9.3.27",
+    "write-excel-file": "^4.1.13"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
