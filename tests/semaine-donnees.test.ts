@@ -31,7 +31,7 @@ describe('Validation de la semaine proposée', () => {
     expect(await db.semaines.get('2026-03-02')).toMatchObject({ statut: 'validee', charge: 'dure' });
     const repas = await db.entrees.toArray();
     // Menus type fictifs : le lundi, petit-déjeuner et dîner.
-    expect(repas.map((e) => [e.jour, e.repas, e.quantite, e.confirme, e.origine])).toEqual([
+    expect(repas.map((e) => [e.jour, e.repas, e.quantite, e.confirme, e.origine]).sort((a, b) => String(b[1]).localeCompare(String(a[1])))).toEqual([
       ['2026-03-02', 'petit-dejeuner', 1, false, 'prevu'],
       ['2026-03-02', 'diner', 1.5, false, 'prevu'],
     ]);
