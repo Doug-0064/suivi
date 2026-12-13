@@ -19,7 +19,8 @@ export async function lireProfil(): Promise<Profil | undefined> {
 
 export async function enregistrerProfil(p: Omit<Profil, 'id' | 'creeLe' | 'modifieLe'>) {
   const ancien = await db.profil.get('profil');
-  await db.profil.put(horodater<Profil>({ ...p, id: 'profil', creeLe: ancien?.creeLe }));
+  // Les champs absents de `p` (par exemple la FTP) sont conservés.
+  await db.profil.put(horodater<Profil>({ ...ancien, ...p, id: 'profil', creeLe: ancien?.creeLe }));
 }
 
 export async function lireCoefficients(): Promise<Coefficients> {
@@ -29,12 +30,15 @@ export async function lireCoefficients(): Promise<Coefficients> {
 
 export async function enregistrerCoefficients(coefficients: Coefficients) {
   const ancien = await db.reglages.get('reglages');
-  await db.reglages.put(horodater<Reglages>({ id: 'reglages', creeLe: ancien?.creeLe, coefficients }));
+  await db.reglages.put(horodater<Reglages>({ ...ancien, id: 'reglages', creeLe: ancien?.creeLe, coefficients }));
 }
 
 // ---- Suppression douce et mise à jour -----------------------------------------------------
 
-type NomTableEnr = 'aliments' | 'plats' | 'entrees' | 'seances' | 'pesees';
+type NomTableEnr = 'aliments' | 'plats' | 'entrees' | 'seances' | 'pesees' | 'bilans' | 'objectifsSportifs' | 'niveaux';
+
+/** Une entrée compte dans le consommé si elle est confirmée (les entrées V1 n'ont pas le champ). */
+export const estConfirmee = (e: EntreeRepas) => e.confirme !== false;
 
 export async function supprimer(table: NomTableEnr, id: string) {
   const t = db.table<Enregistrement, string>(table);

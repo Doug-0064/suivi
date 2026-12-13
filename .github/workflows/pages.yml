@@ -28,12 +28,14 @@ jobs:
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:
           path: dist
 
+  # Publication uniquement sur déclenchement manuel (onglet Actions › « Run workflow »),
+  # après validation : une fusion sur main ne publie plus rien.
   publier:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: construire
     runs-on: ubuntu-latest
     environment:

@@ -32,7 +32,7 @@ export async function donneesDuJour(jour: Jour): Promise<DonneesJour> {
     db.aliments.count(), // abonne la requête aux modifications d'aliments
   ]);
   const platsParId = new Map(plats.map((p) => [p.id, p]));
-  const consomme = additionner(entrees.map((e) => depot.apportEntree(e, cat, platsParId)));
+  const consomme = additionner(entrees.filter(depot.estConfirmee).map((e) => depot.apportEntree(e, cat, platsParId)));
   const bilan = profil ? bilanDuJour(jour, profil, pesees, seances, consomme, c) : undefined;
   const alertes =
     profil && bilan

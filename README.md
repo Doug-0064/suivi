@@ -29,7 +29,7 @@ Outils : Vite, TypeScript, Preact, Dexie (IndexedDB), vite-plugin-pwa, Vitest.
 - `src/ui/` : écrans.
 - `tests/` : tests automatiques.
 
-La publication sur GitHub Pages se fait automatiquement à chaque modification de `main`, après les tests.
+La publication sur GitHub Pages est **manuelle** : onglet Actions, workflow « Tests et publication », « Run workflow » sur `main`. Une fusion sur `main` lance seulement les tests.
 
 ## Données Ciqual
 

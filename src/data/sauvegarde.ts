@@ -2,7 +2,8 @@ import type { Base } from './db';
 import { TABLES, type Enregistrement, type NomTable } from './modele';
 
 export const FORMAT = 'suivi-sauvegarde';
-export const VERSION = 1;
+/** 2 : tables V2 ajoutées. Une sauvegarde de version 1 reste lisible (tables absentes = vides). */
+export const VERSION = 2;
 
 export interface Sauvegarde {
   format: typeof FORMAT;

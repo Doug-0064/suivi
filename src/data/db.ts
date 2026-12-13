@@ -1,5 +1,44 @@
 import Dexie, { type Table } from 'dexie';
-import type { AlimentPerso, EntreeRepas, Enregistrement, PeseeEnr, Plat, Profil, Reglages, Seance } from './modele';
+import type {
+  AlimentPerso,
+  BilanJourEnr,
+  EntreeRepas,
+  Enregistrement,
+  NiveauEnr,
+  ObjectifSportifEnr,
+  PeseeEnr,
+  PlanEnr,
+  Plat,
+  Profil,
+  RecalageEnr,
+  Reglages,
+  Seance,
+  SemaineEnr,
+} from './modele';
+
+/** Schéma de la V1 : ne jamais le modifier, Dexie s'en sert pour mettre à niveau les bases existantes. */
+export const SCHEMA_V1 = {
+  profil: 'id',
+  reglages: 'id',
+  aliments: 'id, modifieLe',
+  plats: 'id, nom',
+  entrees: 'id, jour, [jour+repas], modifieLe',
+  seances: 'id, jour',
+  pesees: 'id, dateHeure',
+};
+
+/**
+ * V2 : uniquement des tables nouvelles. Les tables V1 et leurs index sont inchangés, aucun
+ * enregistrement existant n'est réécrit (les nouveaux champs sont facultatifs).
+ */
+export const SCHEMA_V2 = {
+  bilans: 'id, jour',
+  plan: 'id',
+  semaines: 'id, debut',
+  recalages: 'id, date',
+  objectifsSportifs: 'id, debut',
+  niveaux: 'id',
+};
 
 export class Base extends Dexie {
   profil!: Table<Profil, string>;
@@ -9,18 +48,17 @@ export class Base extends Dexie {
   entrees!: Table<EntreeRepas, string>;
   seances!: Table<Seance, string>;
   pesees!: Table<PeseeEnr, string>;
+  bilans!: Table<BilanJourEnr, string>;
+  plan!: Table<PlanEnr, string>;
+  semaines!: Table<SemaineEnr, string>;
+  recalages!: Table<RecalageEnr, string>;
+  objectifsSportifs!: Table<ObjectifSportifEnr, string>;
+  niveaux!: Table<NiveauEnr, string>;
 
   constructor(nom = 'suivi') {
     super(nom);
-    this.version(1).stores({
-      profil: 'id',
-      reglages: 'id',
-      aliments: 'id, modifieLe',
-      plats: 'id, nom',
-      entrees: 'id, jour, [jour+repas], modifieLe',
-      seances: 'id, jour',
-      pesees: 'id, dateHeure',
-    });
+    this.version(1).stores(SCHEMA_V1);
+    this.version(2).stores(SCHEMA_V2);
   }
 }
 
