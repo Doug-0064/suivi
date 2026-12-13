@@ -54,6 +54,7 @@ export function FormulaireSeance(props: {
   );
   const [intervalles, setIntervalles] = useState(!!s?.prevu.intervalles);
   const [ressenti, setRessenti] = useState(s?.ressenti ? String(s.ressenti) : '');
+  const [jour, setJour] = useState(s?.jour ?? props.jour);
 
   const valeurs: ValeursSeance = { intervalles };
   for (const ch of CHAMPS[type]) {
@@ -67,7 +68,7 @@ export function FormulaireSeance(props: {
     const prevu = props.mode === 'faite' && s ? s.prevu : valeurs;
     const reel = props.mode === 'faite' ? valeurs : s?.reel;
     const r = nombre(ressenti);
-    const base = { jour: props.jour, type, statut, prevu, reel, ressenti: r };
+    const base = { jour, type, statut, prevu, reel, ressenti: r };
     const retenu = valeursRetenues(base);
     const coutKcal = retenu && props.ctx ? coutSeance(type, retenu, props.ctx, props.c).kcal : undefined;
     await depot.enregistrerSeance({ ...s, ...base, coutKcal });
@@ -76,6 +77,12 @@ export function FormulaireSeance(props: {
 
   return (
     <Feuille titre={props.mode === 'faite' ? 'Séance faite' : s ? 'Modifier la séance' : 'Ajouter une séance'} fermer={props.fermer}>
+      {s?.nom && <p><strong>{s.nom}</strong>{s.objectif ? <span class="doux"> · {s.objectif}</span> : null}</p>}
+      {props.mode !== 'faite' && s && (
+        <Champ libelle="Date (pour déplacer la séance)">
+          <input type="date" value={jour} onInput={(e) => setJour((e.target as HTMLInputElement).value || jour)} />
+        </Champ>
+      )}
       {props.mode !== 'faite' && (
         <Champ libelle="Type">
           <select value={type} onChange={(e) => setType((e.target as HTMLSelectElement).value as TypeSeance)}>
@@ -104,7 +111,7 @@ export function FormulaireSeance(props: {
         </label>
       )}
       {props.mode === 'faite' && (
-        <Champ libelle="Ressenti (1 à 10)">
+        <Champ libelle={`Ressenti (1 à 10)${s?.ressentiPrevu ? ` · prévu ${s.ressentiPrevu}` : ''}`}>
           <input inputMode="numeric" value={ressenti} onInput={(e) => setRessenti((e.target as HTMLInputElement).value)} />
         </Champ>
       )}

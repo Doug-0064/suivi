@@ -4,7 +4,7 @@ import type { Macros } from '../core/objectif';
 import { COEFFICIENTS_DEFAUT, type Coefficients } from '../core/reglages';
 import { depuisCiqual, fusionnerCatalogue, type Aliment, type FichierCiqual } from './catalogue';
 import { Base, horodater, maintenant } from './db';
-import type { AlimentPerso, EntreeRepas, Enregistrement, PeseeEnr, Plat, Profil, Reglages, Seance } from './modele';
+import type { AlimentPerso, BilanJourEnr, EntreeRepas, Enregistrement, NiveauEnr, ObjectifSportifEnr, PeseeEnr, Plat, Profil, Reglages, Seance } from './modele';
 
 export const db = new Base();
 
@@ -209,4 +209,32 @@ export async function enregistrerAliments(liste: AlimentSaisi[], base: Base = db
   }
   await base.aliments.bulkPut(aEcrire);
   return { ajoutes, misAJour, ids };
+}
+
+// ---- Bilan du jour, objectifs sportifs, niveaux (V2) ----------------------------------------
+
+export async function bilanDuJourEnr(jour: Jour): Promise<BilanJourEnr | undefined> {
+  return (await db.bilans.where('jour').equals(jour).toArray()).find((b) => !b.supprime);
+}
+
+export async function enregistrerBilanJour(jour: Jour, champs: Partial<Omit<BilanJourEnr, 'id' | 'jour'>>) {
+  const ancien = await bilanDuJourEnr(jour);
+  await db.bilans.put(horodater<BilanJourEnr>({ ...ancien, jour, ...champs }));
+}
+
+export async function objectifsSportifs(): Promise<ObjectifSportifEnr[]> {
+  return actifs(await db.objectifsSportifs.orderBy('debut').toArray());
+}
+
+export async function enregistrerObjectifSportif(o: Omit<ObjectifSportifEnr, 'id' | 'creeLe' | 'modifieLe'> & { id?: string; creeLe?: string }) {
+  await db.objectifsSportifs.put(horodater<ObjectifSportifEnr>(o));
+}
+
+export async function niveaux(): Promise<NiveauEnr[]> {
+  return actifs(await db.niveaux.toArray());
+}
+
+export async function enregistrerNiveau(discipline: NiveauEnr['discipline'], valeurs: NiveauEnr['valeurs']) {
+  const ancien = await db.niveaux.get(discipline);
+  await db.niveaux.put(horodater<NiveauEnr>({ id: discipline, creeLe: ancien?.creeLe, discipline, valeurs }));
 }

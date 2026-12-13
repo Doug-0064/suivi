@@ -5,16 +5,18 @@ import { Aujourdhui } from './ui/aujourdhui';
 import { useLive } from './ui/hooks';
 import { Journal } from './ui/journal';
 import { Plus, type PagePlus } from './ui/plus';
+import { Plan } from './ui/plan';
 import { Poids } from './ui/poids';
 import { CLE_DERNIERE_SAUVEGARDE } from './ui/sauvegarde';
 import { jourLocal } from './core/dates';
 
-type Onglet = 'aujourdhui' | 'journal' | 'poids' | 'plus';
+type Onglet = 'aujourdhui' | 'journal' | 'poids' | 'plan' | 'plus';
 
 const ONGLETS: { id: Onglet; libelle: string; ico: string }[] = [
   { id: 'aujourdhui', libelle: "Aujourd'hui", ico: '◉' },
   { id: 'journal', libelle: 'Journal', ico: '☰' },
   { id: 'poids', libelle: 'Poids', ico: '⚖' },
+  { id: 'plan', libelle: 'Plan', ico: '▦' },
   { id: 'plus', libelle: 'Plus', ico: '⋯' },
 ];
 
@@ -39,6 +41,7 @@ export function App() {
       )}
       {onglet === 'journal' && <Journal />}
       {onglet === 'poids' && <Poids />}
+      {onglet === 'plan' && <Plan />}
       {onglet === 'plus' && <Plus key={pagePlus} page={pagePlus} />}
       <nav class="onglets">
         {ONGLETS.map((o) => (

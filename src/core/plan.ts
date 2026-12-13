@@ -68,3 +68,9 @@ export function concerneFtp(s: { objectif?: string; nom?: string }): boolean {
 export function blocAu(blocs: BlocPlan[], jour: Jour): BlocPlan | undefined {
   return blocs.find((b) => jour >= b.debut && jour <= b.fin);
 }
+
+/** Le palier de glucides vient du bloc en cours quand un plan est importé (section 4). */
+export function palierGlucides<C extends { glucidesPalierG: number }>(c: C, blocs: BlocPlan[] | undefined, jour: Jour): C {
+  const b = blocs ? blocAu(blocs, jour) : undefined;
+  return b ? { ...c, glucidesPalierG: b.glucidesG } : c;
+}
