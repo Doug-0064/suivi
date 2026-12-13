@@ -110,7 +110,8 @@ export function Aujourdhui(props: {
                   {s.statut === 'prevue' && <button onClick={() => setForm({ seance: s, mode: 'faite' })}>Faite</button>}
                 </div>
                 <div style={{ marginTop: 6 }}>
-                  {v && <div>{resumeValeurs(v)}{cible ? ` · ${cible} W (${s.pctFtp} % FTP)` : s.pctFtp ? ` · ${s.pctFtp} % FTP` : ''}</div>}
+                  {v && <div>{resumeValeurs({ ...v, puissanceW: cible ? undefined : v.puissanceW })}{cible ? ` · ${cible} W (${s.pctFtp} % FTP)` : s.pctFtp ? ` · ${s.pctFtp} % FTP` : ''}</div>}
+                  {s.pctFtp && !d.profil?.ftpW && <div class="doux">Indique ta FTP dans Plus › Réglages pour estimer la puissance et le coût.</div>}
                   {s.objectif && <div class="doux">Objectif : {s.objectif}</div>}
                   {s.detail && <div class="detail doux">{s.detail}</div>}
                   {s.raison && <div class="doux">Pourquoi : {s.raison}</div>}

@@ -48,7 +48,11 @@ export async function proposer(base: Base, lundi: Jour, aujourdhui: Jour): Promi
  */
 export async function validerSemaine(base: Base, p: Proposition, aujourdhui: Jour): Promise<void> {
   const plan = await lirePlanEnr(base);
+  const ftp = (await base.profil.get('profil'))?.ftpW;
   const depuis = aujourdhui > p.lundi ? aujourdhui : p.lundi;
+  // Home trainer : puissance prévue = % FTP × FTP, pour estimer le coût de la séance.
+  const prevuDe = (s: Proposition['seances'][number]) =>
+    s.pctFtp && ftp && s.valeurs.puissanceW === undefined ? { ...s.valeurs, puissanceW: Math.round((s.pctFtp / 100) * ftp) } : s.valeurs;
   const fin = ajouterJours(p.lundi, 6);
   const t = maintenant();
   await base.transaction('rw', [base.seances, base.semaines, base.entrees], async () => {
@@ -62,7 +66,7 @@ export async function validerSemaine(base: Base, p: Proposition, aujourdhui: Jou
           jour: s.date,
           type: s.type,
           statut: 'prevue',
-          prevu: s.valeurs,
+          prevu: prevuDe(s),
           travail: s.travail,
           nom: s.nom,
           objectif: s.objectif,

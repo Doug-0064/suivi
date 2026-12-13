@@ -22,12 +22,13 @@ afterEach(async () => {
 describe('Validation de la semaine proposée', () => {
   it('crée les séances prévues, la semaine et les repas prévus en grisé', async () => {
     const db = await base();
+    await db.profil.put(horodater({ id: 'profil', sexe: 'H' as const, tailleCm: 180, naissance: '1976-01-01', objectifs: [], maintiens: [], ftpW: 200 }));
     const p = (await proposer(db, '2026-03-02', '2026-03-01'))!;
     await validerSemaine(db, p, '2026-03-01');
     const seances = await db.seances.toArray();
     expect(seances).toHaveLength(5);
     expect(seances.every((s) => s.statut === 'prevue' && s.semaine === '2026-03-02')).toBe(true);
-    expect(seances.find((s) => s.type === 'hometrainer')).toMatchObject({ pctFtp: 65, nom: 'HT endurance', detail: '10 min échauffement' });
+    expect(seances.find((s) => s.type === 'hometrainer')).toMatchObject({ pctFtp: 65, nom: 'HT endurance', detail: '10 min échauffement', prevu: { dureeMin: 60, puissanceW: 130 } });
     expect(await db.semaines.get('2026-03-02')).toMatchObject({ statut: 'validee', charge: 'dure' });
     const repas = await db.entrees.toArray();
     // Menus type fictifs : le lundi, petit-déjeuner et dîner.

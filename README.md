@@ -4,14 +4,29 @@ Application web progressive (PWA) de suivi : journal alimentaire, séances, obje
 Elle s'installe sur Android depuis Chrome et fonctionne hors ligne. **Toutes les données restent sur le téléphone** :
 le site ne contient que le programme, et ne reçoit jamais de données.
 
-Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md). Ce dépôt contient la V1 (section 8).
+Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md). Ce dépôt contient la V1 et la V2 (section 8).
+
+## V2 en bref
+
+- **Plan** : import du fichier personnel (modèle vide : [`modeles/modele-plan.xlsx`](modeles/modele-plan.xlsx), 7 onglets décrits dans son onglet « Lisez-moi »),
+  écran Plan, objectifs sportifs et niveau de départ saisis dans l'application.
+- **Semaine suivante** : seuls les signes de fatigue (bilan du jour, ressenti) et la douleur freinent. Les sorties d'endurance à vélo,
+  home trainer et randonnée ne descendent jamais sous le niveau réel et montent de 10 % au plus pendant les semaines de montée,
+  vers les objectifs sportifs. Le reste est repris du plan. Chaque choix affiche sa raison. Export Excel des résultats.
+- **Aujourd'hui** : séance détaillée, repas prévus en grisé (« Mangé »), bilan du jour.
+- **Aliments** : ajout par formulaire, import et export Excel ([`modeles/modele-aliments.xlsx`](modeles/modele-aliments.xlsx)).
+- **Recalage** du facteur d'activité toutes les 3 semaines, appliqué seulement après accord.
+- **Données V1 conservées** : la base passe en version 2 en ajoutant des tables, sans réécrire d'enregistrement.
+  `node scripts/verifier-mise-a-jour.mjs <dist V1> <dist V2>` installe la V1 dans Chromium avec des données fictives,
+  publie la V2 à la même adresse et compare toutes les tables.
 
 ## Confidentialité
 
 Le dépôt est public : aucune valeur personnelle n'y entre, ni dans le code, ni dans les tests, ni dans la documentation,
 ni dans les messages de modification. Les valeurs réelles sont saisies dans l'application. Les tests utilisent
 uniquement le profil fictif de la section 4 (homme, 90 kg, 180 cm, 50 ans). Les fichiers `*-prive.*` et `*.xlsx`
-sont exclus par `.gitignore`, et un test vérifie qu'aucun n'est présent.
+sont exclus par `.gitignore` (sauf les modèles vides de `modeles/`), et des tests vérifient qu'aucun n'est présent et que
+les modèles ne contiennent que des en-têtes.
 
 ## Développement
 
@@ -20,9 +35,10 @@ npm install
 npm test         # tests automatiques des calculs (sections 4 et 5), du catalogue et de la sauvegarde
 npm run dev      # serveur local
 npm run build    # version de production dans dist/
+npm run modeles  # régénère les modèles vides de modeles/
 ```
 
-Outils : Vite, TypeScript, Preact, Dexie (IndexedDB), vite-plugin-pwa, Vitest.
+Outils : Vite, TypeScript, Preact, Dexie (IndexedDB), vite-plugin-pwa, Vitest, read-excel-file et write-excel-file (lecture et écriture .xlsx dans le téléphone).
 
 - `src/core/` : calculs purs, sans écran ni stockage (énergie, séances, objectif, macros, tendance, alertes, unités).
 - `src/data/` : stockage IndexedDB, catalogue d'aliments, sauvegarde et restauration par fusion.
