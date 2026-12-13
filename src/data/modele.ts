@@ -150,11 +150,13 @@ export interface RecalageEnr extends Enregistrement {
   debut: Jour;
   fin: Jour;
   joursSaisis: number;
-  variationPrevueKg: number;
-  variationReelleKg: number;
+  variationPrevueKg?: number;
+  variationReelleKg?: number;
   facteurAvant: number;
-  facteurPropose: number;
-  decision: 'en-attente' | 'accepte' | 'ignore';
+  facteurPropose?: number;
+  /** « sans-objet » : vérification faite, pas de proposition (écart faible ou saisies insuffisantes). */
+  decision: 'en-attente' | 'accepte' | 'ignore' | 'sans-objet';
+  message: string;
 }
 
 /** Objectif sportif saisi dans l'application. */

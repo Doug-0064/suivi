@@ -1,4 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { verifierRecalage } from './data/recalage';
+import { CarteRecalage } from './ui/recalage';
 import * as depot from './data/depot';
 import { Accueil } from './ui/accueil';
 import { Aujourdhui } from './ui/aujourdhui';
@@ -26,6 +28,10 @@ export function App() {
   const etat = useLive(async () => ({ profil: await depot.lireProfil(), plan: !!(await lirePlan()), preparee: await semaineSuivantePreparee() }), []);
   const [onglet, setOnglet] = useState<Onglet>('aujourdhui');
   const [preparer, setPreparer] = useState<Jour | null>(null);
+  useEffect(() => {
+    // Recalage toutes les 3 semaines : vérifié à l'ouverture, sans rien modifier sans accord.
+    verifierRecalage(jourLocal()).catch((e) => console.error(e));
+  }, []);
   const [pagePlus, setPagePlus] = useState<PagePlus>('menu');
   if (!etat) return null;
   if (!etat.profil) return <Accueil />;
@@ -49,6 +55,7 @@ export function App() {
           ouvrirSauvegarde={() => aller('plus', 'sauvegarde')}
           rappelSemaine={estDimanche && etat.plan && !etat.preparee}
           preparerSemaine={() => setPreparer(lundiSuivant)}
+          carteRecalage={<CarteRecalage />}
         />
       )}
       {onglet === 'journal' && <Journal />}

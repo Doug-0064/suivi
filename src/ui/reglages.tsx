@@ -7,6 +7,7 @@ import { Champ } from './commun';
 import { kg, nombre } from './format';
 import { tendance } from '../core/poids';
 import { usePromesse } from './hooks';
+import { HistoriqueRecalages } from './recalage';
 
 const LIBELLES: Partial<Record<keyof Coefficients, string>> = {
   proteinesG: 'Protéines par jour (g)',
@@ -124,6 +125,7 @@ export function Reglages() {
       </div>
       {message && <p>{message}</p>}
       <button style={{ width: '100%' }} onClick={enregistrer}>Enregistrer les réglages</button>
+      <div style={{ marginTop: 12 }}><HistoriqueRecalages /></div>
     </>
   );
 }
