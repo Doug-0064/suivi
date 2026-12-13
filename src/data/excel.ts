@@ -32,6 +32,7 @@ export async function ecrireClasseur(feuilles: FeuilleSortie[]): Promise<Blob> {
         ...f.lignes.map((l) => l.map((v) => (v === null || v === undefined ? null : { value: v }))),
       ] as Row[],
       columns: f.entete.map((h, i) => ({ width: f.largeurs?.[i] ?? Math.max(12, h.length + 4) })),
+      dateFormat: 'dd/mm/yyyy',
     })),
   ).toBlob();
 }
