@@ -92,7 +92,7 @@ export async function recents(max = 30): Promise<string[]> {
     .until(() => res.length >= max)
     .each((e) => {
       const id = e.alimentId ?? e.platId;
-      if (!e.supprime && id && !res.includes(id)) res.push(id);
+      if (!e.supprime && e.confirme !== false && id && !res.includes(id)) res.push(id);
     });
   return res;
 }
@@ -237,4 +237,11 @@ export async function niveaux(): Promise<NiveauEnr[]> {
 export async function enregistrerNiveau(discipline: NiveauEnr['discipline'], valeurs: NiveauEnr['valeurs']) {
   const ancien = await db.niveaux.get(discipline);
   await db.niveaux.put(horodater<NiveauEnr>({ id: discipline, creeLe: ancien?.creeLe, discipline, valeurs }));
+}
+
+/** « Mangé » : confirme les lignes prévues d'un repas, telles quelles. */
+export async function confirmerRepas(jour: Jour, repas: EntreeRepas['repas']) {
+  const t = maintenant();
+  const lignes = (await db.entrees.where('[jour+repas]').equals([jour, repas]).toArray()).filter((e) => !e.supprime && e.confirme === false);
+  await db.entrees.bulkPut(lignes.map((e) => ({ ...e, confirme: true, modifieLe: t })));
 }

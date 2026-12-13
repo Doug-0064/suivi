@@ -62,3 +62,8 @@ nav.onglets .ico { font-size: 1.3rem; }
 .svg-poids text { fill: var(--doux); font-size: 11px; }
 .puce { display: inline-block; padding: 2px 8px; border-radius: 10px; background: var(--accent-doux); font-size: .8rem; }
 .majuscule::first-letter { text-transform: uppercase; }
+.prevu { opacity: .5; font-style: italic; }
+.notes { display: flex; gap: 6px; }
+.notes button { flex: 1; min-width: 0; padding: 8px 0; min-height: 44px; background: var(--accent-doux); color: var(--texte); }
+.notes button.actif { background: var(--accent); color: #fff; }
+.detail { white-space: pre-line; }
