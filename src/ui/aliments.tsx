@@ -3,7 +3,8 @@ import { kcalCalculees } from '../core/aliments';
 import { lignesExportAliments, lireAliments, ONGLET_ALIMENTS } from '../core/import-aliments';
 import type { ErreurLigne } from '../core/tableur';
 import { ecrireClasseur, feuillesModele, lireClasseur, telecharger } from '../data/excel';
-import { CITATION_CIQUAL, rechercher, type Aliment } from '../data/catalogue';
+import { CITATION_CIQUAL, type Aliment } from '../data/catalogue';
+import { ListeClassee, resultatsClasses } from './selecteur';
 import * as depot from '../data/depot';
 import { Bascule, Champ, Feuille } from './commun';
 import { nombre } from './format';
@@ -17,19 +18,14 @@ export function Aliments() {
   const [nouveau, setNouveau] = useState(false);
   const [importer, setImport] = useState(false);
   const cat = useLive(() => depot.catalogue(), []);
-  const res = useMemo(() => {
-    if (!cat) return [];
-    return texte.trim() ? rechercher(cat.values(), texte) : [...cat.values()].filter((a) => a.favori);
-  }, [cat, texte]);
+  const usages = useLive(() => depot.usages(), []);
+  const res = useMemo(() => (cat && usages ? resultatsClasses(cat, texte, usages) : []), [cat, usages, texte]);
   return (
     <>
       <input type="search" placeholder="Rechercher un aliment" value={texte} onInput={(e) => setTexte((e.target as HTMLInputElement).value)} />
-      {!texte && <p class="doux">Favoris</p>}
-      <ul class="liste">
-        {res.map((a) => (
-          <li><button class="choix" onClick={() => setFiche(a.id)}>{a.favori ? '★ ' : ''}{a.nom}</button></li>
-        ))}
-      </ul>
+      {!texte && <p class="doux">Tes aliments : les plus utilisés, puis tes ingrédients ajoutés ou importés. La base Anses apparaît quand tu cherches.</p>}
+      <ListeClassee resultats={res} usages={usages} choisir={(a) => setFiche(a.id)} />
+      {cat && texte && res.length === 0 && <p class="doux">Aucun aliment trouvé.</p>}
       <div class="grille2" style={{ marginTop: 12 }}>
         <button onClick={() => setNouveau(true)}>+ Nouvel aliment</button>
         <button class="second" onClick={() => setImport(true)}>Import / export Excel</button>

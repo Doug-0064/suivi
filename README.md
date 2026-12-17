@@ -15,6 +15,10 @@ Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-ch
   vers les objectifs sportifs. Le reste est repris du plan. Chaque choix affiche sa raison. Export Excel des résultats.
 - **Aujourd'hui** : séance détaillée, repas prévus en grisé (« Mangé »), bilan du jour.
 - **Aliments** : ajout par formulaire, import et export Excel ([`modeles/modele-aliments.xlsx`](modeles/modele-aliments.xlsx)).
+  La recherche affiche d'abord les aliments les plus utilisés, puis « mes ingrédients » (ajoutés ou importés), puis la base Anses ;
+  sans texte, la base Anses n'est pas listée. « Mes ingrédients » servira de base aux propositions de menus.
+- **Poids** : zoom sur 2 semaines, 1 mois ou 3 mois (toucher le graphique zoome autour de la date), flèches pour se déplacer,
+  vue d'ensemble conservée sous le graphique, détail d'une pesée au toucher.
 - **Recalage** du facteur d'activité toutes les 3 semaines, appliqué seulement après accord.
 - **Données V1 conservées** : la base passe en version 2 en ajoutant des tables, sans réécrire d'enregistrement.
   `node scripts/verifier-mise-a-jour.mjs <dist V1> <dist V2>` installe la V1 dans Chromium avec des données fictives,

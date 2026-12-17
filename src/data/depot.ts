@@ -245,3 +245,14 @@ export async function confirmerRepas(jour: Jour, repas: EntreeRepas['repas']) {
   const lignes = (await db.entrees.where('[jour+repas]').equals([jour, repas]).toArray()).filter((e) => !e.supprime && e.confirme === false);
   await db.entrees.bulkPut(lignes.map((e) => ({ ...e, confirme: true, modifieLe: t })));
 }
+
+/** Nombre d'utilisations de chaque aliment et plat dans les repas confirmés. */
+export async function usages(): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  await db.entrees.each((e) => {
+    if (e.supprime || e.confirme === false) return;
+    const id = e.alimentId ?? e.platId;
+    if (id) m.set(id, (m.get(id) ?? 0) + 1);
+  });
+  return m;
+}
