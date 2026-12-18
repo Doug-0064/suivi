@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
-import { ecartJours, jourLocal } from '../core/dates';
+import { ajouterJours, ecartJours, jourLocal } from '../core/dates';
+import { decaler, DUREES_ZOOM, fenetreAutour, graduationsDates, valeurA, type Fenetre } from '../core/zoom';
 import { calculerDeficit, prochaineEcheance } from '../core/objectif';
 import { alertesPoids, dateProjetee, rythme, tendance, trajectoireCible, type PointTendance } from '../core/poids';
 import * as depot from '../data/depot';
-import { dateCourte, kg, maintenantLocal, nombre } from './format';
+import { dateCourte, jourMois, kg, maintenantLocal, nombre } from './format';
 import { useLive } from './hooks';
 
 export function Poids() {
@@ -73,38 +74,123 @@ export function Poids() {
   );
 }
 
+type Serie = { points: PointTendance[]; traj: { jour: string; poidsKg: number }[]; projection?: string };
+
+/**
+ * Graphique du poids : vue globale, ou zoom sur 2 semaines, 1 mois ou 3 mois.
+ * Toucher la vue globale zoome autour de la date touchée ; en zoom, une vue d'ensemble reste
+ * affichée sous le graphique (toucher pour y déplacer la fenêtre) et toucher une pesée en donne le détail.
+ */
 function Graphique(props: { points: PointTendance[]; profil?: Awaited<ReturnType<typeof depot.lireProfil>>; projection?: string }) {
   const { points, profil } = props;
+  const [duree, setDuree] = useState(0);
+  const [centre, setCentre] = useState<string | undefined>(undefined);
+  const [detail, setDetail] = useState<PointTendance | undefined>(undefined);
   if (points.length === 0) return null;
   const debut = points[0].jour;
   const traj = profil ? trajectoireCible({ jour: debut, poidsKg: points[0].tendance }, profil.objectifs, profil.maintiens) : [];
   const fin = [points.at(-1)!.jour, traj.at(-1)?.jour, props.projection].filter(Boolean).sort().at(-1)!;
-  const n = Math.max(1, ecartJours(debut, fin));
-  const valeurs = [...points.flatMap((p) => [p.pesee, p.tendance]), ...traj.map((t) => t.poidsKg)];
-  const min = Math.floor(Math.min(...valeurs) - 0.5);
-  const max = Math.ceil(Math.max(...valeurs) + 0.5);
-  const L = 340, H = 200, mg = 30;
-  const x = (j: string) => mg + (ecartJours(debut, j) / n) * (L - mg - 6);
-  const y = (v: number) => 8 + ((max - v) / (max - min)) * (H - 28);
-  const chemin = (l: { j: string; v: number }[]) => l.map((p, i) => `${i ? 'L' : 'M'}${x(p.j).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const pasG = Math.max(1, Math.ceil((max - min) / 4));
-  const graduations = Array.from({ length: Math.floor((max - min) / pasG) + 1 }, (_, i) => min + i * pasG);
+  const serie: Serie = { points, traj, projection: props.projection };
+  const global: Fenetre = { de: debut, a: fin };
+  // Sans date choisie, le zoom montre les dernières pesées.
+  const f = duree ? fenetreAutour(debut, fin, centre ?? points.at(-1)!.jour, duree) : global;
+  const zoome = f.de !== debut || f.a !== fin;
+  const zoomer = (j: string, d = duree || 30) => { setDuree(d); setCentre(j); setDetail(undefined); };
+
   return (
-    <svg class="svg-poids" viewBox={`0 0 ${L} ${H}`} role="img" aria-label="Graphique du poids">
+    <>
+      <div class="zoom">
+        <button class="second" disabled={!zoome || f.de === debut} onClick={() => setCentre(milieu(decaler(f, -1, debut, fin)))} aria-label="Période précédente">‹</button>
+        {DUREES_ZOOM.map((z) => (
+          <button class={duree === z.jours ? '' : 'second'} onClick={() => { setDuree(z.jours); setDetail(undefined); }}>{z.libelle}</button>
+        ))}
+        <button class="second" disabled={!zoome || f.a === fin} onClick={() => setCentre(milieu(decaler(f, 1, debut, fin)))} aria-label="Période suivante">›</button>
+      </div>
+      <Trace serie={serie} f={f} grand={zoome} toucherJour={zoome ? undefined : (j) => zoomer(j)} toucherPoint={zoome ? setDetail : undefined} detail={detail} />
+      {detail && (
+        <p class="doux">
+          {dateCourte(detail.jour)} : pesée <strong>{kg(detail.pesee)}</strong>, tendance {kg(detail.tendance)}
+        </p>
+      )}
+      {zoome ? (
+        <>
+          <p class="doux">Vue d’ensemble : touche-la pour déplacer la période affichée.</p>
+          <Trace serie={serie} f={global} mini cadre={f} toucherJour={(j) => zoomer(j)} />
+        </>
+      ) : (
+        <p class="doux">Touche le graphique pour zoomer autour d’une date.</p>
+      )}
+    </>
+  );
+}
+
+const milieu = (f: Fenetre) => ajouterJours(f.de, Math.floor(ecartJours(f.de, f.a) / 2));
+
+function Trace(props: {
+  serie: Serie; f: Fenetre; grand?: boolean; mini?: boolean; cadre?: Fenetre; detail?: PointTendance;
+  toucherJour?: (j: string) => void; toucherPoint?: (p: PointTendance) => void;
+}) {
+  const { serie, f, mini } = props;
+  const n = Math.max(1, ecartJours(f.de, f.a));
+  const dans = (j: string) => ecartJours(f.de, j) >= 0 && ecartJours(j, f.a) >= 0;
+  const visibles = serie.points.filter((p) => dans(p.jour));
+  const courbeT = serie.traj.map((t) => ({ jour: t.jour, v: t.poidsKg }));
+  const trajV = [...courbeT.filter((t) => dans(t.jour)).map((t) => t.v), valeurA(courbeT, f.de), valeurA(courbeT, f.a)].filter((v): v is number => v !== undefined);
+  // Axe vertical calculé sur les seules valeurs visibles : le zoom écarte les points.
+  const valeurs = [...visibles.flatMap((p) => [p.pesee, p.tendance]), ...trajV];
+  if (!valeurs.length) valeurs.push(...serie.points.map((p) => p.tendance));
+  const marge = props.grand ? 0.2 : 0.5;
+  const min = Math.floor((Math.min(...valeurs) - marge) * 2) / 2;
+  const max = Math.ceil((Math.max(...valeurs) + marge) * 2) / 2;
+  const L = 340, H = mini ? 60 : 200, mg = 30, haut = mini ? 4 : 8, bas = mini ? 4 : 20;
+  const x = (j: string) => mg + (ecartJours(f.de, j) / n) * (L - mg - 6);
+  const y = (v: number) => haut + ((max - v) / (max - min || 1)) * (H - haut - bas);
+  const chemin = (l: { j: string; v: number }[]) => l.map((p, i) => `${i ? 'L' : 'M'}${x(p.j).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const pasG = [0.5, 1, 2, 5, 10].find((p) => (max - min) / p <= 5) ?? 10;
+  const graduations = mini ? [] : Array.from({ length: Math.floor((max - min) / pasG + 1e-9) + 1 }, (_, i) => min + i * pasG);
+  const dates = mini ? [] : graduationsDates(f);
+  const idClip = mini ? 'clip-mini' : 'clip-poids';
+
+  function toucher(e: MouseEvent) {
+    const svg = e.currentTarget as SVGSVGElement;
+    const r = svg.getBoundingClientRect();
+    const vx = ((e.clientX - r.left) / r.width) * L;
+    const jours = Math.round(((vx - mg) / (L - mg - 6)) * n);
+    const j = ajouterJours(f.de, Math.min(n, Math.max(0, jours)));
+    if (props.toucherPoint && visibles.length) {
+      const proche = visibles.reduce((a, b) => (Math.abs(ecartJours(a.jour, j)) <= Math.abs(ecartJours(b.jour, j)) ? a : b));
+      props.toucherPoint(proche);
+    } else props.toucherJour?.(j);
+  }
+
+  return (
+    <svg class={mini ? 'svg-poids mini' : 'svg-poids'} viewBox={`0 0 ${L} ${H}`} role="img"
+      aria-label={mini ? 'Vue d’ensemble du poids' : 'Graphique du poids'} onClick={toucher}>
+      <clipPath id={idClip}><rect x={mg - 4} y={0} width={L - mg + 4} height={H} /></clipPath>
       {graduations.map((v) => (
         <g>
           <line x1={mg} x2={L - 6} y1={y(v)} y2={y(v)} stroke="var(--ligne)" />
-          <text x={2} y={y(v) + 4}>{v.toFixed(0)}</text>
+          <text x={2} y={y(v) + 4}>{pasG < 1 ? v.toFixed(1).replace('.', ',') : v.toFixed(0)}</text>
         </g>
       ))}
-      {traj.length > 1 && <path d={chemin(traj.map((t) => ({ j: t.jour, v: t.poidsKg })))} fill="none" stroke="var(--doux)" stroke-dasharray="4 4" />}
-      {points.map((p) => <circle cx={x(p.jour)} cy={y(p.pesee)} r={2.5} fill="var(--doux)" opacity={0.6} />)}
-      <path d={chemin(points.map((p) => ({ j: p.jour, v: p.tendance })))} fill="none" stroke="var(--accent)" stroke-width={2.5} />
-      {props.projection && (
-        <line x1={x(props.projection)} x2={x(props.projection)} y1={8} y2={H - 20} stroke="var(--orange)" stroke-dasharray="2 3" />
+      {props.cadre && (
+        <rect x={x(props.cadre.de)} y={1} width={Math.max(2, x(props.cadre.a) - x(props.cadre.de))} height={H - 2}
+          fill="var(--accent-doux)" stroke="var(--accent)" opacity={0.7} />
       )}
-      <text x={mg} y={H - 4}>{dateCourte(debut)}</text>
-      <text x={L - 6} y={H - 4} text-anchor="end">{dateCourte(fin)}</text>
+      <g clip-path={`url(#${idClip})`}>
+        {courbeT.length > 1 && <path d={chemin(courbeT.map((t) => ({ j: t.jour, v: t.v })))} fill="none" stroke="var(--doux)" stroke-dasharray="4 4" />}
+        {!mini && serie.points.map((p) => (
+          <circle cx={x(p.jour)} cy={y(p.pesee)} r={props.grand ? 3.5 : 2.5} fill={props.detail === p ? 'var(--orange)' : 'var(--doux)'} opacity={props.grand ? 0.9 : 0.6} />
+        ))}
+        {props.grand && <path d={chemin(serie.points.map((p) => ({ j: p.jour, v: p.pesee })))} fill="none" stroke="var(--doux)" stroke-width={1} opacity={0.5} />}
+        <path d={chemin(serie.points.map((p) => ({ j: p.jour, v: p.tendance })))} fill="none" stroke="var(--accent)" stroke-width={mini ? 1.5 : 2.5} />
+        {serie.projection && dans(serie.projection) && (
+          <line x1={x(serie.projection)} x2={x(serie.projection)} y1={haut} y2={H - bas} stroke="var(--orange)" stroke-dasharray="2 3" />
+        )}
+      </g>
+      {dates.map((j, i) => (
+        <text x={x(j)} y={H - 4} text-anchor={i === 0 ? 'start' : i === dates.length - 1 && ecartJours(j, f.a) < 3 ? 'end' : 'middle'}>{jourMois(j)}</text>
+      ))}
     </svg>
   );
 }

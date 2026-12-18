@@ -4,8 +4,10 @@ import type { ObjectifPoids } from '../core/objectif';
 import { COEFFICIENTS_DEFAUT, type Coefficients } from '../core/reglages';
 import * as depot from '../data/depot';
 import { Champ } from './commun';
-import { nombre } from './format';
+import { kg, nombre } from './format';
+import { tendance } from '../core/poids';
 import { usePromesse } from './hooks';
+import { HistoriqueRecalages } from './recalage';
 
 const LIBELLES: Partial<Record<keyof Coefficients, string>> = {
   proteinesG: 'Protéines par jour (g)',
@@ -39,8 +41,12 @@ const LIBELLES: Partial<Record<keyof Coefficients, string>> = {
 };
 
 export function Reglages() {
-  const charge = usePromesse(async () => ({ profil: await depot.lireProfil(), c: await depot.lireCoefficients() }), []);
+  const charge = usePromesse(async () => {
+    const [profil, c, pesees] = await Promise.all([depot.lireProfil(), depot.lireCoefficients(), depot.pesees()]);
+    return { profil, c, tendanceKg: tendance(pesees, c).at(-1)?.tendance };
+  }, []);
   const [taille, setTaille] = useState('');
+  const [ftp, setFtp] = useState('');
   const [naissance, setNaissance] = useState('');
   const [objectifs, setObjectifs] = useState<ObjectifPoids[]>([]);
   const [maintiens, setMaintiens] = useState<(Periode & { motif?: string })[]>([]);
@@ -51,6 +57,7 @@ export function Reglages() {
     if (!charge) return;
     setTaille(charge.profil ? String(charge.profil.tailleCm) : '');
     setNaissance(charge.profil?.naissance ?? '');
+    setFtp(charge.profil?.ftpW ? String(charge.profil.ftpW) : '');
     setObjectifs(charge.profil?.objectifs ?? []);
     setMaintiens(charge.profil?.maintiens ?? []);
     setCoef(Object.fromEntries(Object.entries(charge.c).map(([k, v]) => [k, String(v).replace('.', ',')])));
@@ -61,7 +68,7 @@ export function Reglages() {
   async function enregistrer() {
     const t = nombre(taille);
     if (!t || !naissance) return setMessage('Taille et date de naissance requises.');
-    await depot.enregistrerProfil({ sexe: 'H', tailleCm: t, naissance, objectifs: objectifs.filter((o) => o.date && o.poidsKg > 0), maintiens: maintiens.filter((m) => m.debut && m.fin) });
+    await depot.enregistrerProfil({ sexe: 'H', tailleCm: t, naissance, ftpW: nombre(ftp), objectifs: objectifs.filter((o) => o.date && o.poidsKg > 0), maintiens: maintiens.filter((m) => m.debut && m.fin) });
     const c = { ...COEFFICIENTS_DEFAUT };
     for (const k of Object.keys(c) as (keyof Coefficients)[]) {
       const v = nombre(coef[k] ?? '');
@@ -78,7 +85,10 @@ export function Reglages() {
         <div class="grille2">
           <Champ libelle="Taille (cm)"><input inputMode="decimal" value={taille} onInput={(e) => setTaille((e.target as HTMLInputElement).value)} /></Champ>
           <Champ libelle="Date de naissance"><input type="date" value={naissance} onInput={(e) => setNaissance((e.target as HTMLInputElement).value)} /></Champ>
+          <Champ libelle="FTP (W)"><input inputMode="numeric" value={ftp} onInput={(e) => setFtp((e.target as HTMLInputElement).value)} /></Champ>
+          <Champ libelle="Poids de tendance"><input disabled value={charge.tendanceKg !== undefined ? kg(charge.tendanceKg) : '—'} /></Champ>
         </div>
+        <p class="doux">Le poids se note dans l'écran Poids ; les calculs utilisent la tendance.</p>
       </div>
       <div class="carte">
         <div class="entre"><h2>Objectifs de poids</h2><button class="discret" onClick={() => setObjectifs([...objectifs, { date: '', poidsKg: 0 }])}>+ Ajouter</button></div>
@@ -115,6 +125,7 @@ export function Reglages() {
       </div>
       {message && <p>{message}</p>}
       <button style={{ width: '100%' }} onClick={enregistrer}>Enregistrer les réglages</button>
+      <div style={{ marginTop: 12 }}><HistoriqueRecalages /></div>
     </>
   );
 }

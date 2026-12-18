@@ -1,10 +1,10 @@
-import { apportPour, additionner, MACROS_ZERO } from '../core/aliments';
+import { apportPour, additionner, kcalCalculees, MACROS_ZERO, normaliser, type TypeUnite } from '../core/aliments';
 import type { Jour } from '../core/dates';
 import type { Macros } from '../core/objectif';
 import { COEFFICIENTS_DEFAUT, type Coefficients } from '../core/reglages';
 import { depuisCiqual, fusionnerCatalogue, type Aliment, type FichierCiqual } from './catalogue';
 import { Base, horodater, maintenant } from './db';
-import type { AlimentPerso, EntreeRepas, Enregistrement, PeseeEnr, Plat, Profil, Reglages, Seance } from './modele';
+import type { AlimentPerso, BilanJourEnr, EntreeRepas, Enregistrement, NiveauEnr, ObjectifSportifEnr, PeseeEnr, Plat, Profil, Reglages, Seance } from './modele';
 
 export const db = new Base();
 
@@ -19,7 +19,8 @@ export async function lireProfil(): Promise<Profil | undefined> {
 
 export async function enregistrerProfil(p: Omit<Profil, 'id' | 'creeLe' | 'modifieLe'>) {
   const ancien = await db.profil.get('profil');
-  await db.profil.put(horodater<Profil>({ ...p, id: 'profil', creeLe: ancien?.creeLe }));
+  // Les champs absents de `p` (par exemple la FTP) sont conservés.
+  await db.profil.put(horodater<Profil>({ ...ancien, ...p, id: 'profil', creeLe: ancien?.creeLe }));
 }
 
 export async function lireCoefficients(): Promise<Coefficients> {
@@ -29,12 +30,15 @@ export async function lireCoefficients(): Promise<Coefficients> {
 
 export async function enregistrerCoefficients(coefficients: Coefficients) {
   const ancien = await db.reglages.get('reglages');
-  await db.reglages.put(horodater<Reglages>({ id: 'reglages', creeLe: ancien?.creeLe, coefficients }));
+  await db.reglages.put(horodater<Reglages>({ ...ancien, id: 'reglages', creeLe: ancien?.creeLe, coefficients }));
 }
 
 // ---- Suppression douce et mise à jour -----------------------------------------------------
 
-type NomTableEnr = 'aliments' | 'plats' | 'entrees' | 'seances' | 'pesees';
+type NomTableEnr = 'aliments' | 'plats' | 'entrees' | 'seances' | 'pesees' | 'bilans' | 'objectifsSportifs' | 'niveaux';
+
+/** Une entrée compte dans le consommé si elle est confirmée (les entrées V1 n'ont pas le champ). */
+export const estConfirmee = (e: EntreeRepas) => e.confirme !== false;
 
 export async function supprimer(table: NomTableEnr, id: string) {
   const t = db.table<Enregistrement, string>(table);
@@ -88,7 +92,7 @@ export async function recents(max = 30): Promise<string[]> {
     .until(() => res.length >= max)
     .each((e) => {
       const id = e.alimentId ?? e.platId;
-      if (!e.supprime && id && !res.includes(id)) res.push(id);
+      if (!e.supprime && e.confirme !== false && id && !res.includes(id)) res.push(id);
     });
   return res;
 }
@@ -148,4 +152,107 @@ export async function pesees(): Promise<PeseeEnr[]> {
 
 export async function ajouterPesee(dateHeure: string, poidsKg: number) {
   await db.pesees.put(horodater<PeseeEnr>({ dateHeure, poidsKg }));
+}
+
+// ---- Ajout et import d'aliments (V2) --------------------------------------------------------
+
+export interface AlimentSaisi {
+  nom: string;
+  kcal?: number | null;
+  proteines: number;
+  lipides: number;
+  glucides: number;
+  fibres?: number | null;
+  uniteDefaut?: TypeUnite;
+  poidsUnitaireG?: number;
+  libelleUnite?: string;
+  favori?: boolean;
+}
+
+/** Aliments ajoutés par l'utilisateur (hors préférences sur Ciqual), non supprimés. */
+export async function alimentsManuels(base: Base = db): Promise<AlimentPerso[]> {
+  return (await base.aliments.toArray()).filter((a) => !a.supprime && a.source !== 'ciqual' && !a.id.startsWith('ciqual:'));
+}
+
+/**
+ * Ajoute des aliments, ou met à jour un aliment déjà ajouté portant le même nom (sans accents ni casse).
+ * Les kcal absentes sont calculées. Renvoie le nombre d'ajouts et de mises à jour.
+ */
+export async function enregistrerAliments(liste: AlimentSaisi[], base: Base = db): Promise<{ ajoutes: number; misAJour: number; ids: string[] }> {
+  const existants = new Map((await alimentsManuels(base)).map((a) => [normaliser(a.nom ?? ''), a]));
+  let ajoutes = 0;
+  let misAJour = 0;
+  const ids: string[] = [];
+  const aEcrire: AlimentPerso[] = [];
+  for (const s of liste) {
+    const ancien = existants.get(normaliser(s.nom));
+    if (ancien) misAJour++;
+    else ajoutes++;
+    const kcal = s.kcal ?? kcalCalculees({ kcal: null, proteines: s.proteines, lipides: s.lipides, glucides: s.glucides, fibres: s.fibres ?? null });
+    const a = horodater<AlimentPerso>({
+      ...ancien,
+      source: 'manuel',
+      nom: s.nom,
+      kcal,
+      proteines: s.proteines,
+      lipides: s.lipides,
+      glucides: s.glucides,
+      fibres: s.fibres ?? null,
+      uniteDefaut: s.uniteDefaut ?? 'g',
+      poidsUnitaireG: s.poidsUnitaireG,
+      libelleUnite: s.libelleUnite,
+      favori: s.favori ?? ancien?.favori ?? false,
+    });
+    existants.set(normaliser(s.nom), a);
+    aEcrire.push(a);
+    ids.push(a.id);
+  }
+  await base.aliments.bulkPut(aEcrire);
+  return { ajoutes, misAJour, ids };
+}
+
+// ---- Bilan du jour, objectifs sportifs, niveaux (V2) ----------------------------------------
+
+export async function bilanDuJourEnr(jour: Jour): Promise<BilanJourEnr | undefined> {
+  return (await db.bilans.where('jour').equals(jour).toArray()).find((b) => !b.supprime);
+}
+
+export async function enregistrerBilanJour(jour: Jour, champs: Partial<Omit<BilanJourEnr, 'id' | 'jour'>>) {
+  const ancien = await bilanDuJourEnr(jour);
+  await db.bilans.put(horodater<BilanJourEnr>({ ...ancien, jour, ...champs }));
+}
+
+export async function objectifsSportifs(): Promise<ObjectifSportifEnr[]> {
+  return actifs(await db.objectifsSportifs.orderBy('debut').toArray());
+}
+
+export async function enregistrerObjectifSportif(o: Omit<ObjectifSportifEnr, 'id' | 'creeLe' | 'modifieLe'> & { id?: string; creeLe?: string }) {
+  await db.objectifsSportifs.put(horodater<ObjectifSportifEnr>(o));
+}
+
+export async function niveaux(): Promise<NiveauEnr[]> {
+  return actifs(await db.niveaux.toArray());
+}
+
+export async function enregistrerNiveau(discipline: NiveauEnr['discipline'], valeurs: NiveauEnr['valeurs']) {
+  const ancien = await db.niveaux.get(discipline);
+  await db.niveaux.put(horodater<NiveauEnr>({ id: discipline, creeLe: ancien?.creeLe, discipline, valeurs }));
+}
+
+/** « Mangé » : confirme les lignes prévues d'un repas, telles quelles. */
+export async function confirmerRepas(jour: Jour, repas: EntreeRepas['repas']) {
+  const t = maintenant();
+  const lignes = (await db.entrees.where('[jour+repas]').equals([jour, repas]).toArray()).filter((e) => !e.supprime && e.confirme === false);
+  await db.entrees.bulkPut(lignes.map((e) => ({ ...e, confirme: true, modifieLe: t })));
+}
+
+/** Nombre d'utilisations de chaque aliment et plat dans les repas confirmés. */
+export async function usages(): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  await db.entrees.each((e) => {
+    if (e.supprime || e.confirme === false) return;
+    const id = e.alimentId ?? e.platId;
+    if (id) m.set(id, (m.get(id) ?? 0) + 1);
+  });
+  return m;
 }

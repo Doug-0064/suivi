@@ -38,3 +38,9 @@ export interface Periode {
 export function dansPeriodes(j: Jour, periodes: Periode[]): boolean {
   return periodes.some((p) => j >= p.debut && j <= p.fin);
 }
+
+/** Lundi de la semaine d'un jour. */
+export function lundiDe(j: Jour): Jour {
+  const d = new Date(versUtc(j)).getUTCDay(); // 0 = dimanche
+  return ajouterJours(j, -((d + 6) % 7));
+}

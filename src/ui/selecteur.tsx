@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { apportPour, type TypeUnite } from '../core/aliments';
-import { rechercher, type Aliment } from '../data/catalogue';
+import { LIBELLES_RANG, rechercherClasse, type Aliment, type Rang } from '../data/catalogue';
 import * as depot from '../data/depot';
 import { db } from '../data/depot';
 import type { Plat } from '../data/modele';
@@ -28,24 +28,20 @@ export function Selecteur(props: { titre: string; avecPlats?: boolean; valider: 
   const [qte, setQte] = useState('');
   const [type, setType] = useState<TypeUnite>('g');
   const donnees = useLive(async () => {
-    const [cat, rec, plats] = await Promise.all([depot.catalogue(), depot.recents(), depot.plats()]);
-    return { cat, rec, plats };
+    const [cat, usages, plats] = await Promise.all([depot.catalogue(), depot.usages(), depot.plats()]);
+    return { cat, usages, plats };
   }, []);
 
   const resultats = useMemo(() => {
     if (!donnees) return [];
-    if (!texte.trim()) {
-      const favoris = [...donnees.cat.values()].filter((a) => a.favori);
-      const recents = donnees.rec.map((id) => donnees.cat.get(id)).filter((a): a is Aliment => !!a && !a.favori);
-      return [...favoris, ...recents];
-    }
-    return rechercher(donnees.cat.values(), texte, donnees.rec, 60);
+    return resultatsClasses(donnees.cat, texte, donnees.usages);
   }, [donnees, texte]);
 
   const plats = useMemo(() => {
     if (!props.avecPlats || !donnees) return [];
     const t = texte.trim().toLowerCase();
-    return donnees.plats.filter((p) => !t || p.nom.toLowerCase().includes(t));
+    const u = (id: string) => donnees.usages.get(id) ?? 0;
+    return donnees.plats.filter((p) => !t || p.nom.toLowerCase().includes(t)).sort((a, b) => u(b.id) - u(a.id));
   }, [donnees, texte, props.avecPlats]);
 
   async function choisirAliment(a: Aliment) {
@@ -104,22 +100,58 @@ export function Selecteur(props: { titre: string; avecPlats?: boolean; valider: 
       ) : (
         <>
           <input type="search" placeholder="Rechercher un aliment" value={texte} onInput={(e) => setTexte((e.target as HTMLInputElement).value)} />
-          {!texte && <p class="doux">Favoris et récents</p>}
-          <ul class="liste">
-            {plats.map((p) => (
-              <li><button class="choix" onClick={() => choisirPlat(p)}>🍽 {p.nom}</button></li>
-            ))}
-            {resultats.map((a) => (
-              <li>
-                <button class="choix" onClick={() => choisirAliment(a)}>
-                  <span class="etire">{a.favori ? '★ ' : ''}{a.nom}<br /><span class="doux">{a.kcal !== null ? `${Math.round(a.kcal)} kcal / 100 g` : 'kcal inconnues'}</span></span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {plats.length > 0 && (
+            <ul class="liste">
+              {plats.map((p) => (
+                <li><button class="choix" onClick={() => choisirPlat(p)}>🍽 {p.nom}</button></li>
+              ))}
+            </ul>
+          )}
+          <ListeClassee resultats={resultats} usages={donnees?.usages} choisir={choisirAliment} avecKcal />
           {donnees && texte && resultats.length === 0 && <p class="doux">Aucun aliment trouvé.</p>}
         </>
       )}
     </Feuille>
+  );
+}
+
+/**
+ * Résultats de recherche en trois groupes : les plus utilisés, mes ingrédients (ajoutés ou importés),
+ * puis la base Anses. Sans texte, seuls les deux premiers groupes sont proposés.
+ */
+export function resultatsClasses(cat: Map<string, Aliment>, texte: string, usages: Map<string, number>) {
+  const vide = !texte.trim();
+  const r = rechercherClasse(cat.values(), texte, usages, vide ? 400 : 80);
+  return vide ? r.filter((x) => x.rang !== 'anses') : r;
+}
+
+export function ListeClassee(props: { resultats: { aliment: Aliment; rang: Rang }[]; usages?: Map<string, number>; choisir: (a: Aliment) => void; avecKcal?: boolean }) {
+  const groupes: Rang[] = ['utilise', 'mes-ingredients', 'anses'];
+  return (
+    <>
+      {groupes.map((g) => {
+        const liste = props.resultats.filter((r) => r.rang === g);
+        if (!liste.length) return null;
+        return (
+          <section key={g}>
+            <p class="doux groupe">{LIBELLES_RANG[g]}</p>
+            <ul class="liste">
+              {liste.map(({ aliment: a }) => {
+                const n = props.usages?.get(a.id) ?? 0;
+                return (
+                  <li key={a.id}>
+                    <button class="choix" onClick={() => props.choisir(a)}>
+                      <span class="etire">{a.favori ? '★ ' : ''}{a.nom}
+                        {props.avecKcal && <><br /><span class="doux">{a.kcal !== null ? `${Math.round(a.kcal)} kcal / 100 g` : 'kcal inconnues'}{n > 0 ? ` · utilisé ${n} fois` : ''}</span></>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </>
   );
 }

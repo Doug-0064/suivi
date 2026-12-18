@@ -39,12 +39,14 @@ export function Journal() {
       )}
       {REPAS.map((r) => {
         const lignes = d.entrees.filter((e) => e.repas === r.id);
-        const total = additionner(lignes.map((e) => depot.apportEntree(e, d.cat, d.plats)));
+        const total = additionner(lignes.filter(depot.estConfirmee).map((e) => depot.apportEntree(e, d.cat, d.plats)));
+        const prevues = lignes.some((e) => e.confirme === false);
         return (
           <div class="carte">
             <div class="entre">
               <h2>{r.libelle} <span class="doux">{lignes.length ? kcal(total.kcal) : ''}</span></h2>
               <div class="ligne">
+                {prevues && <button class="second" onClick={() => depot.confirmerRepas(jour, r.id)}>Mangé</button>}
                 <button class="discret" onClick={() => setCopie(r.id)} aria-label="Copier d'un autre jour">⧉</button>
                 <button onClick={() => setAjout(r.id)} aria-label={`Ajouter au ${r.libelle}`}>+</button>
               </div>
@@ -52,7 +54,7 @@ export function Journal() {
             <ul class="liste">
               {lignes.map((e) => (
                 <LigneGlissante supprimer={() => depot.supprimer('entrees', e.id)}>
-                  <button class="choix entre" onClick={() => setEdition(e)}>
+                  <button class={`choix entre ${e.confirme === false ? 'prevu' : ''}`} onClick={() => setEdition(e)}>
                     <span class="etire">{nomEntree(e)}</span>
                     <span class="doux">{qteEntree(e)} · {Math.round(depot.apportEntree(e, d.cat, d.plats).kcal)}</span>
                   </button>
@@ -79,7 +81,7 @@ export function Journal() {
   );
 }
 
-function EditionEntree(props: { e: EntreeRepas; nom: string; fermer: () => void }) {
+export function EditionEntree(props: { e: EntreeRepas; nom: string; fermer: () => void }) {
   const [qte, setQte] = useState(String(props.e.quantite).replace('.', ','));
   const q = nombre(qte);
   return (
@@ -102,7 +104,7 @@ function EditionEntree(props: { e: EntreeRepas; nom: string; fermer: () => void 
 function CopieRepas(props: { jour: Jour; repas: Repas; fermer: () => void }) {
   const [source, setSource] = useState(ajouterJours(props.jour, -1));
   const [repasSource, setRepasSource] = useState<Repas>(props.repas);
-  const lignes = useLive(async () => (await depot.entreesDuJour(source)).filter((e) => e.repas === repasSource), [source, repasSource]);
+  const lignes = useLive(async () => (await depot.entreesDuJour(source)).filter((e) => e.repas === repasSource && depot.estConfirmee(e)), [source, repasSource]);
   return (
     <Feuille titre="Copier un repas" fermer={props.fermer}>
       <div class="grille2">
