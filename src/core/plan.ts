@@ -1,4 +1,5 @@
 import type { Jour } from './dates';
+import type { Palier } from './paliers';
 import type { TypeSeance, ValeursSeance } from './seances';
 
 /** Structure du plan importé (section 9). Le code connaît la structure, jamais le contenu. */
@@ -43,6 +44,8 @@ export interface SeancePlan {
   objectif?: string;
   valeurs: ValeursSeance;
   pctFtp?: number;
+  /** V3 : paliers détaillés (home trainer). */
+  paliers?: Palier[];
   ressentiPrevu?: number;
   dure: boolean;
   fixe: boolean;
@@ -63,6 +66,9 @@ export interface MenuType {
 export function concerneFtp(s: { objectif?: string; nom?: string }): boolean {
   return /\bftp\b/i.test(s.objectif ?? '');
 }
+
+/** Identité d'une séance du plan, pour savoir si elle a déjà été notée, déplacée ou supprimée. */
+export const clePlan = (s: Pick<SeancePlan, 'date' | 'type' | 'nom'>) => `${s.date}|${s.type}|${s.nom}`;
 
 /** Bloc en cours à une date. */
 export function blocAu(blocs: BlocPlan[], jour: Jour): BlocPlan | undefined {

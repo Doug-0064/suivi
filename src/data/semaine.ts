@@ -1,5 +1,6 @@
 import { ajouterJours, ecartJours, lundiDe, type Jour } from '../core/dates';
-import type { ChargeSemaine, DisciplineRegulee } from '../core/plan';
+import { valeursPrevues } from '../core/paliers';
+import { clePlan, type ChargeSemaine, type DisciplineRegulee } from '../core/plan';
 import { proposerSemaine, type EntreeSemaine, type Proposition } from '../core/semaine';
 import type { ValeursSeance } from '../core/seances';
 import type { Base } from './db';
@@ -13,21 +14,24 @@ const actifs = <T extends { supprime?: boolean }>(l: T[]) => l.filter((e) => !e.
 export async function entreeSemaine(base: Base, lundi: Jour, aujourdhui: Jour): Promise<EntreeSemaine | undefined> {
   const plan = await lirePlanEnr(base);
   if (!plan) return undefined;
-  const [seances, bilans, objectifs, niveaux, semaines] = await Promise.all([
+  const [seances, bilans, objectifs, niveaux, semaines, reglees] = await Promise.all([
     base.seances.where('jour').between(ajouterJours(lundi, -42), lundi, true, false).toArray(),
     base.bilans.where('jour').between(ajouterJours(lundi, -35), lundi, true, false).toArray(),
     base.objectifsSportifs.toArray(),
     base.niveaux.toArray(),
     base.semaines.where('debut').below(lundi).toArray(),
+    base.seances.filter((s) => !!s.planCle && (!!s.modifieMain || (s.statut !== 'prevue' && !s.supprime))).toArray(),
   ]);
   const niveauxSaisis: Partial<Record<DisciplineRegulee, ValeursSeance>> = {};
   for (const n of actifs(niveaux)) niveauxSaisis[n.discipline] = n.valeurs;
   const chargesPreparees: Record<Jour, ChargeSemaine> = {};
   for (const s of actifs(semaines)) if (s.statut === 'validee') chargesPreparees[s.debut] = s.charge;
+  // Une séance du plan déjà faite, déplacée, modifiée ou supprimée à la main n'est pas reproposée.
+  const cles = new Set(reglees.map((s) => s.planCle));
   return {
     lundi,
     aPartirDe: aujourdhui > lundi ? aujourdhui : undefined,
-    planSeances: plan.seances,
+    planSeances: plan.seances.filter((s) => !cles.has(clePlan(s))),
     planSemaines: plan.semaines,
     chargesPreparees,
     historique: actifs(seances),
@@ -44,22 +48,22 @@ export async function proposer(base: Base, lundi: Jour, aujourdhui: Jour): Promi
 
 /**
  * Valide une proposition : crée les séances prévues (en remplaçant celles d'une préparation précédente
- * encore « prévues »), enregistre la semaine et crée les repas prévus en grisé d'après les menus type.
+ * encore « prévues »), enregistre la semaine et crée les repas prévus en grisé d'après les menus type
+ * (`avecMenusType` faux : les menus sont proposés à part, voir data/menus.ts).
  */
-export async function validerSemaine(base: Base, p: Proposition, aujourdhui: Jour): Promise<void> {
+export async function validerSemaine(base: Base, p: Proposition, aujourdhui: Jour, avecMenusType = true): Promise<void> {
   const plan = await lirePlanEnr(base);
   const ftp = (await base.profil.get('profil'))?.ftpW;
   const depuis = aujourdhui > p.lundi ? aujourdhui : p.lundi;
-  // Home trainer : puissance prévue = % FTP × FTP, pour estimer le coût de la séance.
-  const prevuDe = (s: Proposition['seances'][number]) =>
-    s.pctFtp && ftp && s.valeurs.puissanceW === undefined ? { ...s.valeurs, puissanceW: Math.round((s.pctFtp / 100) * ftp) } : s.valeurs;
+  // Home trainer : durée et puissance prévues d'après les paliers ou le % de FTP, pour estimer le coût de la séance.
+  const prevuDe = (s: Proposition['seances'][number]) => valeursPrevues(s.valeurs, s, ftp);
   const fin = ajouterJours(p.lundi, 6);
   const t = maintenant();
   await base.transaction('rw', [base.seances, base.semaines, base.entrees], async () => {
-    const anciennes = actifs(await base.seances.where('jour').between(depuis, fin, true, true).toArray()).filter((s) => s.semaine === p.lundi && s.statut === 'prevue');
+    const anciennes = actifs(await base.seances.where('jour').between(depuis, fin, true, true).toArray()).filter((s) => s.semaine === p.lundi && s.statut === 'prevue' && !s.modifieMain);
     await base.seances.bulkPut(anciennes.map((s) => ({ ...s, supprime: true, modifieLe: t })));
     // Une séance déjà faite ou annulée de cette semaine n'est pas recréée.
-    const gardees = actifs(await base.seances.where('jour').between(depuis, fin, true, true).toArray()).filter((s) => s.semaine === p.lundi && s.statut !== 'prevue');
+    const gardees = actifs(await base.seances.where('jour').between(depuis, fin, true, true).toArray()).filter((s) => s.semaine === p.lundi && (s.statut !== 'prevue' || s.modifieMain));
     await base.seances.bulkPut(
       p.seances.filter((s) => !gardees.some((g) => g.jour === s.date && g.type === s.type)).map((s) =>
         horodater<Seance>({
@@ -75,6 +79,8 @@ export async function validerSemaine(base: Base, p: Proposition, aujourdhui: Jou
           fixe: s.fixe,
           ressentiPrevu: s.ressentiPrevu,
           pctFtp: s.pctFtp,
+          paliers: s.paliers,
+          planCle: clePlan(s),
           raison: s.raison,
           semaine: p.lundi,
         }),
@@ -94,7 +100,7 @@ export async function validerSemaine(base: Base, p: Proposition, aujourdhui: Jou
     );
 
     // Repas prévus : une fois par jour et par repas ; une ligne prévue supprimée ne revient pas.
-    for (let j = depuis; j <= fin; j = ajouterJours(j, 1)) {
+    for (let j = depuis; avecMenusType && j <= fin; j = ajouterJours(j, 1)) {
       const jourSemaine = ecartJours(lundiDe(j), j);
       const existantes = await base.entrees.where('jour').equals(j).toArray();
       for (const m of plan?.menus.filter((x) => x.jour === jourSemaine) ?? []) {

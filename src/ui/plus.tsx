@@ -1,46 +1,76 @@
 import { useState } from 'preact/hooks';
+import type { Jour } from '../core/dates';
 import { CITATION_CIQUAL } from '../data/catalogue';
-import { Aliments } from './aliments';
+import { AjoutAliment, Aliments } from './aliments';
+import { Courses } from './courses';
+import { Frigo } from './frigo';
+import { Menus } from './menus';
 import { Plats } from './plats';
 import { Reglages } from './reglages';
 import { Sauvegarde } from './sauvegarde';
 
-export type PagePlus = 'menu' | 'aliments' | 'plats' | 'reglages' | 'sauvegarde' | 'apropos';
+export type PagePlus = 'menu' | 'frigo' | 'courses' | 'menus' | 'ajout' | 'aliments' | 'plats' | 'reglages' | 'sauvegarde' | 'apropos';
 
-const PAGES: { id: PagePlus; titre: string }[] = [
-  { id: 'aliments', titre: 'Aliments' },
-  { id: 'plats', titre: 'Plats' },
-  { id: 'reglages', titre: 'Réglages' },
-  { id: 'sauvegarde', titre: 'Sauvegarde' },
-  { id: 'apropos', titre: 'À propos' },
+const GROUPES: { titre: string; pages: { id: PagePlus; titre: string; aide?: string }[] }[] = [
+  {
+    titre: 'Repas',
+    pages: [
+      { id: 'frigo', titre: 'Mon frigo', aide: 'Ce que tu as, pour les menus' },
+      { id: 'courses', titre: 'Liste de courses', aide: 'D’après les menus prévus' },
+      { id: 'menus', titre: 'Menus', aide: 'Repas complets et ce que tu préfères' },
+    ],
+  },
+  {
+    titre: 'Aliments',
+    pages: [
+      { id: 'ajout', titre: 'Ajout aliment', aide: 'À l’unité, par scan ou par Excel' },
+      { id: 'aliments', titre: 'Aliments', aide: 'Chercher et corriger une fiche' },
+      { id: 'plats', titre: 'Plats', aide: 'Recettes maison, valeurs pour 100 g' },
+    ],
+  },
+  { titre: 'Application', pages: [{ id: 'reglages', titre: 'Réglages' }, { id: 'sauvegarde', titre: 'Sauvegarde' }, { id: 'apropos', titre: 'À propos' }] },
 ];
 
-export function Plus(props: { page?: PagePlus }) {
+export function Plus(props: { page?: PagePlus; lundi?: Jour }) {
   const [page, setPage] = useState<PagePlus>(props.page ?? 'menu');
+  const aller = (p: PagePlus) => {
+    setPage(p);
+    window.scrollTo(0, 0);
+  };
   if (page === 'menu') {
     return (
       <>
         <h1>Plus</h1>
-        <ul class="liste carte">
-          {PAGES.map((p) => <li><button class="choix entre" onClick={() => setPage(p.id)}><span>{p.titre}</span><span class="doux">›</span></button></li>)}
-        </ul>
+        {GROUPES.map((g) => (
+          <div class="carte" key={g.titre}>
+            <h2>{g.titre}</h2>
+            <ul class="liste">
+              {g.pages.map((p) => <li key={p.id}><button class="choix entre" onClick={() => aller(p.id)}><span>{p.titre}{p.aide && <><br /><span class="doux">{p.aide}</span></>}</span><span class="doux">›</span></button></li>)}
+            </ul>
+          </div>
+        ))}
       </>
     );
   }
   return (
     <>
-      <div class="ligne">
-        <button class="discret" onClick={() => setPage('menu')} aria-label="Retour">‹</button>
-        <h1 style={{ margin: 0 }}>{PAGES.find((p) => p.id === page)!.titre}</h1>
+      <div class="ligne titre-page">
+        <button class="fleche" onClick={() => aller('menu')} aria-label="Retour">‹</button>
+        <h1 style={{ margin: 0 }}>{GROUPES.flatMap((g) => g.pages).find((p) => p.id === page)!.titre}</h1>
       </div>
+      {page === 'frigo' && <Frigo />}
+      {page === 'courses' && <Courses lundi={props.lundi} />}
+      {page === 'menus' && <Menus />}
+      {page === 'ajout' && <AjoutAliment />}
       {page === 'aliments' && <Aliments />}
       {page === 'plats' && <Plats />}
       {page === 'reglages' && <Reglages />}
       {page === 'sauvegarde' && <Sauvegarde />}
       {page === 'apropos' && (
         <div class="carte">
-          <p>Application de suivi personnelle. Toutes les données restent sur le téléphone ; aucune n'est envoyée sur Internet.</p>
+          <p>Application de suivi personnelle. Toutes tes données restent sur le téléphone. Seule exception : quand tu scannes un produit, son numéro de code-barres est envoyé à Open Food Facts pour lire ses valeurs, sans aucune donnée personnelle.</p>
           <p>Composition des aliments : {CITATION_CIQUAL}, version 2025, sous Licence Ouverte. https://doi.org/10.57745/RDMHWY</p>
+          <p>Produits scannés : © les contributeurs d’Open Food Facts, sous licence ODbL. https://world.openfoodfacts.org</p>
           <p class="doux">Version {__VERSION__}</p>
         </div>
       )}

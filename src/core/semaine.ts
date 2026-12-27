@@ -1,6 +1,7 @@
 import { ajouterJours, ecartJours, type Jour } from './dates';
 import { type ChargeSemaine, type DisciplineRegulee, type SeancePlan, type SemainePlan, type TypeTravail } from './plan';
 import type { StatutSeance } from './journee';
+import { ajusterPaliers, dureePaliers, plafonnerPaliers } from './paliers';
 import type { TypeSeance, ValeursSeance } from './seances';
 
 /**
@@ -169,6 +170,7 @@ function reduire(v: ValeursSeance, f: number): ValeursSeance {
 function sansIntensite(s: SeanceProposee): SeanceProposee {
   const r = { ...s, dure: false, valeurs: { ...s.valeurs, intervalles: undefined } };
   if (r.pctFtp && r.pctFtp > PCT_FTP_ENDURANCE) r.pctFtp = PCT_FTP_ENDURANCE;
+  if (r.paliers) r.paliers = plafonnerPaliers(r.paliers, PCT_FTP_ENDURANCE);
   if (r.travail !== 'recuperation' && r.travail !== 'endurance') r.travail = 'endurance';
   return r;
 }
@@ -208,7 +210,11 @@ export function proposerSemaine(e: EntreeSemaine): Proposition {
   let seances: SeanceProposee[] = e.planSeances
     .filter((s) => s.date >= depuis && s.date <= fin)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((s) => ({ ...s, valeurs: { ...s.valeurs }, valeursPlan: { ...s.valeurs } }));
+    .map((s) => {
+      // Des paliers sans durée totale : la durée se déduit des paliers.
+      const valeurs = { ...s.valeurs, ...(s.paliers?.length && s.valeurs.dureeMin === undefined ? { dureeMin: dureePaliers(s.paliers) } : {}) };
+      return { ...s, valeurs, valeursPlan: { ...valeurs } };
+    });
 
   // Douleur articulaire deux jours de suite : ni force ni intensité.
   if (douleur) {
@@ -339,6 +345,9 @@ export function proposerSemaine(e: EntreeSemaine): Proposition {
       seances[i] = { ...sansIntensite(s), raison: `séance dure passée en endurance : ${maxDures} au plus cette semaine` };
     }
   }
+
+  // Les paliers suivent la durée retenue.
+  seances = seances.map((s) => (s.paliers?.length && s.valeurs.dureeMin && s.valeurs.dureeMin !== s.valeursPlan.dureeMin ? { ...s, paliers: ajusterPaliers(s.paliers, s.valeurs.dureeMin) } : s));
 
   return { lundi: e.lundi, mode, charge, signaux, douleur, raisons, avertissements, seances, retirees };
 }

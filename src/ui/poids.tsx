@@ -1,6 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { ajouterJours, ecartJours, jourLocal } from '../core/dates';
-import { decaler, DUREES_ZOOM, fenetreAutour, graduationsDates, valeurA, type Fenetre } from '../core/zoom';
+import { decaler, DUREES_ZOOM, fenetreAutour, glisser, graduationsDates, valeurA, type Fenetre } from '../core/zoom';
 import { calculerDeficit, prochaineEcheance } from '../core/objectif';
 import { alertesPoids, dateProjetee, rythme, tendance, trajectoireCible, type PointTendance } from '../core/poids';
 import * as depot from '../data/depot';
@@ -39,7 +39,7 @@ export function Poids() {
             setDateHeure(maintenantLocal());
           }}>Noter</button>
         </div>
-        <label style={{ marginTop: 10 }}>
+        <label style={{ marginTop: '10px' }}>
           <span>Date et heure</span>
           <input type="datetime-local" value={dateHeure} onInput={(e) => setDateHeure((e.target as HTMLInputElement).value)} />
         </label>
@@ -79,7 +79,7 @@ type Serie = { points: PointTendance[]; traj: { jour: string; poidsKg: number }[
 /**
  * Graphique du poids : vue globale, ou zoom sur 2 semaines, 1 mois ou 3 mois.
  * Toucher la vue globale zoome autour de la date touchée ; en zoom, une vue d'ensemble reste
- * affichée sous le graphique (toucher pour y déplacer la fenêtre) et toucher une pesée en donne le détail.
+ * affichée sous le graphique (glisser le rectangle vert pour déplacer la période) et toucher une pesée en donne le détail.
  */
 function Graphique(props: { points: PointTendance[]; profil?: Awaited<ReturnType<typeof depot.lireProfil>>; projection?: string }) {
   const { points, profil } = props;
@@ -114,8 +114,8 @@ function Graphique(props: { points: PointTendance[]; profil?: Awaited<ReturnType
       )}
       {zoome ? (
         <>
-          <p class="doux">Vue d’ensemble : touche-la pour déplacer la période affichée.</p>
-          <Trace serie={serie} f={global} mini cadre={f} toucherJour={(j) => zoomer(j)} />
+          <p class="doux">Vue d’ensemble : fais glisser le rectangle vert pour déplacer la période affichée.</p>
+          <Trace serie={serie} f={global} mini cadre={f} deplacer={(g) => { setCentre(milieu(g)); setDetail(undefined); }} />
         </>
       ) : (
         <p class="doux">Touche le graphique pour zoomer autour d’une date.</p>
@@ -128,6 +128,7 @@ const milieu = (f: Fenetre) => ajouterJours(f.de, Math.floor(ecartJours(f.de, f.
 
 function Trace(props: {
   serie: Serie; f: Fenetre; grand?: boolean; mini?: boolean; cadre?: Fenetre; detail?: PointTendance;
+  deplacer?: (f: Fenetre) => void;
   toucherJour?: (j: string) => void; toucherPoint?: (p: PointTendance) => void;
 }) {
   const { serie, f, mini } = props;
@@ -142,7 +143,7 @@ function Trace(props: {
   const marge = props.grand ? 0.2 : 0.5;
   const min = Math.floor((Math.min(...valeurs) - marge) * 2) / 2;
   const max = Math.ceil((Math.max(...valeurs) + marge) * 2) / 2;
-  const L = 340, H = mini ? 60 : 200, mg = 30, haut = mini ? 4 : 8, bas = mini ? 4 : 20;
+  const L = 340, H = mini ? 72 : 200, mg = 30, haut = mini ? 4 : 8, bas = mini ? 4 : 20;
   const x = (j: string) => mg + (ecartJours(f.de, j) / n) * (L - mg - 6);
   const y = (v: number) => haut + ((max - v) / (max - min || 1)) * (H - haut - bas);
   const chemin = (l: { j: string; v: number }[]) => l.map((p, i) => `${i ? 'L' : 'M'}${x(p.j).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
@@ -150,6 +151,22 @@ function Trace(props: {
   const graduations = mini ? [] : Array.from({ length: Math.floor((max - min) / pasG + 1e-9) + 1 }, (_, i) => min + i * pasG);
   const dates = mini ? [] : graduationsDates(f);
   const idClip = mini ? 'clip-mini' : 'clip-poids';
+
+  // Glisser le cadre : on suit le déplacement du doigt, où qu'il se pose sur la vue d'ensemble.
+  const glisse = useRef<{ x: number; cadre: Fenetre } | null>(null);
+  const jourParPixel = (svg: SVGSVGElement) => (n * L) / ((L - mg - 6) * svg.getBoundingClientRect().width);
+  const glissement = props.deplacer && props.cadre ? {
+    onPointerDown: (e: PointerEvent) => {
+      (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+      glisse.current = { x: e.clientX, cadre: props.cadre! };
+    },
+    onPointerMove: (e: PointerEvent) => {
+      if (!glisse.current) return;
+      props.deplacer!(glisser(glisse.current.cadre, (e.clientX - glisse.current.x) * jourParPixel(e.currentTarget as SVGSVGElement), f.de, f.a));
+    },
+    onPointerUp: () => { glisse.current = null; },
+    onPointerCancel: () => { glisse.current = null; },
+  } : {};
 
   function toucher(e: MouseEvent) {
     const svg = e.currentTarget as SVGSVGElement;
@@ -165,7 +182,7 @@ function Trace(props: {
 
   return (
     <svg class={mini ? 'svg-poids mini' : 'svg-poids'} viewBox={`0 0 ${L} ${H}`} role="img"
-      aria-label={mini ? 'Vue d’ensemble du poids' : 'Graphique du poids'} onClick={toucher}>
+      aria-label={mini ? 'Vue d’ensemble du poids' : 'Graphique du poids'} onClick={props.deplacer ? undefined : toucher} {...glissement}>
       <clipPath id={idClip}><rect x={mg - 4} y={0} width={L - mg + 4} height={H} /></clipPath>
       {graduations.map((v) => (
         <g>
@@ -174,8 +191,8 @@ function Trace(props: {
         </g>
       ))}
       {props.cadre && (
-        <rect x={x(props.cadre.de)} y={1} width={Math.max(2, x(props.cadre.a) - x(props.cadre.de))} height={H - 2}
-          fill="var(--accent-doux)" stroke="var(--accent)" opacity={0.7} />
+        <rect class="cadre" x={x(props.cadre.de)} y={1} width={Math.max(14, x(props.cadre.a) - x(props.cadre.de))} height={H - 2} rx={3}
+          fill="var(--accent-doux)" stroke="var(--accent)" stroke-width={2} opacity={0.8} />
       )}
       <g clip-path={`url(#${idClip})`}>
         {courbeT.length > 1 && <path d={chemin(courbeT.map((t) => ({ j: t.jour, v: t.v })))} fill="none" stroke="var(--doux)" stroke-dasharray="4 4" />}

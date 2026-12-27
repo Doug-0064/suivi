@@ -2,9 +2,28 @@
 
 Application web progressive (PWA) de suivi : journal alimentaire, séances, objectif calorique du jour et poids.
 Elle s'installe sur Android depuis Chrome et fonctionne hors ligne. **Toutes les données restent sur le téléphone** :
-le site ne contient que le programme, et ne reçoit jamais de données.
+le site ne contient que le programme, et ne reçoit jamais de données. Seule connexion : au scan d'un produit, son numéro
+de code-barres est envoyé à Open Food Facts.
 
-Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md). Ce dépôt contient la V1 et la V2 (section 8).
+Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md). Ce dépôt contient les versions V1 à V4 de la section 8 (la V4, menus et courses, est livrée avec la 3.0.0).
+
+## V3 en bref
+
+- **Aujourd'hui** : l'écran où l'on note. Menus détaillés aliment par aliment : quantité, « mangé » ou remplacement ligne par ligne.
+- **Avec ce que j'ai** : un repas, une journée ou un seul aliment changés d'après le contenu du frigo. Le frigo se déduit des repas notés.
+- **Journal** : consultation seule. Consommé et activités faites pour les jours passés, objectifs et détail de l'activité pour la suite ;
+  « Modifier » ouvre la correction du jour affiché. Un jour passé, seules les séances notées comme faites comptent dans l'objectif.
+- **Plan** : paliers de home trainer (durée, % FTP, répétitions, récupération), « Proposer la semaine » en deux étapes (séances, menus),
+  « Événements à préparer » (anciens objectifs sportifs).
+- **Menus** : générés dans les tolérances de la section 7, d'abord avec les aliments utilisés et ajoutés ; score par menu, mise de côté après
+  trois refus ; liste de courses (grande course, puis frais par 3 jours).
+- **Plats** : recettes comptées comme un aliment, valeurs pour 100 g calculées. Un plat de la V2 avec un repas habituel, ou cité par les
+  menus type, devient un **menu** ; le choix se change sur sa fiche.
+- **Aliments** : ajout, scan et Excel en tête de liste ; groupes « plus utilisés », « ajoutés », « Anses ».
+- **Import du plan** : deux colonnes facultatives, `paliers` (onglet Seances, par exemple
+  `Échauffement : 10 min 55 % ; 3 x (8 min 95 % + 4 min 55 %)`) et `nature` (onglet Plats, `plat` ou `menu`). Les anciens fichiers restent lisibles.
+- **Données V2 conservées** : la base passe en version 3 en ajoutant quatre tables, sans réécrire d'enregistrement
+  (`tests/migration-v3.test.ts`, et `node scripts/verifier-mise-a-jour.mjs <dist V2> <dist V3>` dans Chromium).
 
 ## V2 en bref
 
@@ -58,6 +77,8 @@ La publication sur GitHub Pages est **manuelle** : onglet Actions, workflow « T
 ```sh
 python3 scripts/ciqual.py Table_Ciqual_2025_FR_2025_11_03.xlsx public/ciqual-2025.json
 ```
+
+Le fichier contient aussi le sous-groupe de chaque aliment, qui sert à le classer (viande, légume, féculent…).
 
 Source : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual. https://doi.org/10.57745/RDMHWY —
 réutilisation sous Licence Ouverte. Les fibres ne sont pas comptées dans les glucides de Ciqual : ce sont donc des

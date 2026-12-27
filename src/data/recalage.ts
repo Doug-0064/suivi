@@ -21,16 +21,15 @@ export async function verifierRecalage(aujourdhui: Jour): Promise<RecalageEnr | 
   const premiereDonnee = [pesees[0]?.dateHeure.slice(0, 10), premiere?.jour].filter(Boolean).sort()[0];
   if (!recalageDu(aujourdhui, faits[0]?.date, premiereDonnee)) return undefined;
 
-  const [cat, plats, plan] = await Promise.all([depot.catalogue(), depot.plats(), lirePlanEnr(db)]);
-  const platsParId = new Map(plats.map((p) => [p.id, p]));
+  const [cat, plats, plan] = await Promise.all([depot.catalogue(), depot.platsParId(), lirePlanEnr(db)]);
   const debut = ajouterJours(aujourdhui, -FENETRE_JOURS);
   const fin = ajouterJours(aujourdhui, -1);
   const jours: JourRecalage[] = [];
   for (let j = debut; j <= fin; j = ajouterJours(j, 1)) {
     const [entrees, seances] = await Promise.all([depot.entreesDuJour(j), depot.seancesDuJour(j)]);
     const confirmees = entrees.filter(depot.estConfirmee);
-    const consomme = additionner(confirmees.map((e) => depot.apportEntree(e, cat, platsParId)));
-    const b = bilanDuJour(j, profil, pesees, seances, consomme, palierGlucides(c, plan?.blocs, j));
+    const consomme = additionner(confirmees.map((e) => depot.apportEntree(e, cat, plats)));
+    const b = bilanDuJour(j, profil, pesees, seances.filter((s) => s.statut === 'faite'), consomme, palierGlucides(c, plan?.blocs, j));
     if (!b) continue;
     jours.push({ jour: j, apportsKcal: confirmees.length ? consomme.kcal : undefined, objectifKcal: b.objectif.kcal, mbKcal: b.mb, seancesKcal: b.coutSeances });
   }

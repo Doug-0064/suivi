@@ -14,6 +14,8 @@ const LIBELLES: Partial<Record<keyof Coefficients, string>> = {
   glucidesPalierG: 'Palier de glucides nets (g)',
   glucidesBonusSeanceLongueG: 'Glucides en plus si séances > 2 h (g)',
   lipidesMinG: 'Lipides minimum (g)',
+  legumesMinG: 'Légumes par jour dans les menus : minimum (g)',
+  legumesMaxG: 'Légumes par jour dans les menus : maximum (g)',
   plafondDeficit: 'Plafond de déficit (kcal/jour)',
   facteurActivite: "Facteur d'activité",
   kcalParKg: 'kcal par kg',
@@ -93,7 +95,7 @@ export function Reglages() {
       <div class="carte">
         <div class="entre"><h2>Objectifs de poids</h2><button class="discret" onClick={() => setObjectifs([...objectifs, { date: '', poidsKg: 0 }])}>+ Ajouter</button></div>
         {objectifs.map((o, i) => (
-          <div class="ligne" style={{ marginBottom: 8 }}>
+          <div class="ligne" style={{ marginBottom: '8px' }}>
             <input type="date" value={o.date} onInput={(e) => setObjectifs(objectifs.map((x, j) => (j === i ? { ...x, date: (e.target as HTMLInputElement).value } : x)))} />
             <input inputMode="decimal" placeholder="kg" value={o.poidsKg ? String(o.poidsKg).replace('.', ',') : ''}
               onInput={(e) => setObjectifs(objectifs.map((x, j) => (j === i ? { ...x, poidsKg: nombre((e.target as HTMLInputElement).value) ?? 0 } : x)))} />
@@ -104,13 +106,13 @@ export function Reglages() {
       <div class="carte">
         <div class="entre"><h2>Périodes de maintien</h2><button class="discret" onClick={() => setMaintiens([...maintiens, { debut: '', fin: '' }])}>+ Ajouter</button></div>
         {maintiens.map((m, i) => (
-          <div style={{ marginBottom: 12 }}>
+          <div style={{ marginBottom: '12px' }}>
             <div class="ligne">
               <input type="date" aria-label="Début" value={m.debut} onInput={(e) => setMaintiens(maintiens.map((x, j) => (j === i ? { ...x, debut: (e.target as HTMLInputElement).value } : x)))} />
               <input type="date" aria-label="Fin" value={m.fin} onInput={(e) => setMaintiens(maintiens.map((x, j) => (j === i ? { ...x, fin: (e.target as HTMLInputElement).value } : x)))} />
               <button class="danger" onClick={() => setMaintiens(maintiens.filter((_, j) => j !== i))} aria-label="Retirer">✕</button>
             </div>
-            <input placeholder="Motif" value={m.motif ?? ''} style={{ marginTop: 6 }} onInput={(e) => setMaintiens(maintiens.map((x, j) => (j === i ? { ...x, motif: (e.target as HTMLInputElement).value } : x)))} />
+            <input placeholder="Motif" value={m.motif ?? ''} style={{ marginTop: '6px' }} onInput={(e) => setMaintiens(maintiens.map((x, j) => (j === i ? { ...x, motif: (e.target as HTMLInputElement).value } : x)))} />
           </div>
         ))}
       </div>
@@ -125,7 +127,7 @@ export function Reglages() {
       </div>
       {message && <p>{message}</p>}
       <button style={{ width: '100%' }} onClick={enregistrer}>Enregistrer les réglages</button>
-      <div style={{ marginTop: 12 }}><HistoriqueRecalages /></div>
+      <div style={{ marginTop: '12px' }}><HistoriqueRecalages /></div>
     </>
   );
 }

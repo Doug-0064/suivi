@@ -1,0 +1,226 @@
+{
+ "2026-03-02": {
+  "consomme": {
+   "kcal": 1172.86,
+   "proteinesG": 72.32000000000001,
+   "lipidesG": 34.256,
+   "glucidesG": 133.171
+  },
+  "objectif": {
+   "kcal": 2161.5645428810462,
+   "proteinesG": 150,
+   "lipidesG": 106.84050476456069,
+   "glucidesG": 150
+  },
+  "repas": 4,
+  "seances": 1
+ },
+ "2026-03-03": {
+  "consomme": {
+   "kcal": 1055.6975,
+   "proteinesG": 95.6655,
+   "lipidesG": 33.752500000000005,
+   "glucidesG": 82.96125
+  },
+  "objectif": {
+   "kcal": 2342.056639822103,
+   "proteinesG": 150,
+   "lipidesG": 126.8951822024559,
+   "glucidesG": 150
+  },
+  "repas": 5,
+  "seances": 1
+ },
+ "2026-03-04": {
+  "consomme": {
+   "kcal": 1130.2825,
+   "proteinesG": 105.5815,
+   "lipidesG": 36.17850000000001,
+   "glucidesG": 86.71125
+  },
+  "objectif": {
+   "kcal": 1878.0798864307926,
+   "proteinesG": 150,
+   "lipidesG": 75.3422096034214,
+   "glucidesG": 150
+  },
+  "repas": 5,
+  "seances": 0
+ },
+ "2026-03-05": {
+  "consomme": {
+   "kcal": 1164.3474999999999,
+   "proteinesG": 98.3455,
+   "lipidesG": 40.3525,
+   "glucidesG": 93.96125
+  },
+  "objectif": {
+   "kcal": 1874.9984817001696,
+   "proteinesG": 150,
+   "lipidesG": 74.99983130001884,
+   "glucidesG": 150
+  },
+  "repas": 5,
+  "seances": 1
+ },
+ "2026-03-06": {
+  "consomme": {
+   "kcal": 1130.2825,
+   "proteinesG": 105.58149999999999,
+   "lipidesG": 36.1785,
+   "glucidesG": 86.71125
+  },
+  "objectif": {
+   "kcal": 1871.8733691010268,
+   "proteinesG": 150,
+   "lipidesG": 74.65259656678076,
+   "glucidesG": 150
+  },
+  "repas": 5,
+  "seances": 0
+ },
+ "2026-03-07": {
+  "consomme": {
+   "kcal": 1055.6975,
+   "proteinesG": 95.6655,
+   "lipidesG": 33.752500000000005,
+   "glucidesG": 82.96125
+  },
+  "objectif": {
+   "kcal": 2729.878578917148,
+   "proteinesG": 150,
+   "lipidesG": 169.98650876857198,
+   "glucidesG": 150
+  },
+  "repas": 5,
+  "seances": 1
+ },
+ "2026-03-08": {
+  "consomme": {
+   "kcal": 1330.2824999999998,
+   "proteinesG": 109.58149999999999,
+   "lipidesG": 43.6785,
+   "glucidesG": 114.21125
+  },
+  "objectif": {
+   "kcal": 2861.4328276900114,
+   "proteinesG": 150,
+   "lipidesG": 171.27031418777904,
+   "glucidesG": 180
+  },
+  "repas": 6,
+  "seances": 1
+ },
+ "2026-03-09": {
+  "consomme": {
+   "kcal": 0,
+   "proteinesG": 0,
+   "lipidesG": 0,
+   "glucidesG": 0
+  },
+  "objectif": {
+   "kcal": 2155.2028461514915,
+   "proteinesG": 150,
+   "lipidesG": 106.13364957238794,
+   "glucidesG": 150
+  },
+  "repas": 2,
+  "seances": 1
+ },
+ "2026-03-10": {
+  "consomme": {
+   "kcal": 0,
+   "proteinesG": 0,
+   "lipidesG": 0,
+   "glucidesG": 0
+  },
+  "objectif": {
+   "kcal": 2375.8106625657542,
+   "proteinesG": 150,
+   "lipidesG": 130.64562917397268,
+   "glucidesG": 150
+  },
+  "repas": 0,
+  "seances": 1
+ },
+ "2026-03-11": {
+  "consomme": {
+   "kcal": 0,
+   "proteinesG": 0,
+   "lipidesG": 0,
+   "glucidesG": 0
+  },
+  "objectif": {
+   "kcal": 1865.5470475147176,
+   "proteinesG": 150,
+   "lipidesG": 73.94967194607973,
+   "glucidesG": 150
+  },
+  "repas": 0,
+  "seances": 0
+ },
+ "2026-03-12": {
+  "consomme": {
+   "kcal": 0,
+   "proteinesG": 0,
+   "lipidesG": 0,
+   "glucidesG": 0
+  },
+  "objectif": {
+   "kcal": 2145.410949914629,
+   "proteinesG": 150,
+   "lipidesG": 105.04566110162543,
+   "glucidesG": 150
+  },
+  "repas": 0,
+  "seances": 1
+ },
+ "2026-03-13": {
+  "consomme": {
+   "kcal": 0,
+   "proteinesG": 0,
+   "lipidesG": 0,
+   "glucidesG": 0
+  },
+  "objectif": {
+   "kcal": 1858.8736853954338,
+   "proteinesG": 150,
+   "lipidesG": 73.20818726615931,
+   "glucidesG": 150
+  },
+  "repas": 0,
+  "seances": 0
+ },
+ "2026-03-14": {
+  "consomme": {
+   "kcal": 0,
+   "proteinesG": 0,
+   "lipidesG": 0,
+   "glucidesG": 0
+  },
+  "objectif": {
+   "kcal": 2653.4907619859573,
+   "proteinesG": 150,
+   "lipidesG": 161.49897355399526,
+   "glucidesG": 150
+  },
+  "repas": 0,
+  "seances": 1
+ },
+ "2026-03-15": {
+  "consomme": {
+   "kcal": 0,
+   "proteinesG": 0,
+   "lipidesG": 0,
+   "glucidesG": 0
+  },
+  "objectif": {
+   "kcal": 2936.8574917228398,
+   "proteinesG": 150,
+   "lipidesG": 179.65083241364886,
+   "glucidesG": 180
+  },
+  "repas": 0,
+  "seances": 1
+ }
+}
