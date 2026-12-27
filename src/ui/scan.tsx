@@ -87,7 +87,7 @@ export function Scan(props: { choisir: (alimentId: string) => void | Promise<voi
     return (
       <Feuille titre="Produit trouvé" fermer={props.fermer}>
         <p><strong>{produit.nom}</strong></p>
-        <p class="doux">Pour 100 g : {kcal(produit.kcal!)} · P {produit.proteines} g · L {produit.lipides} g · G {produit.glucides} g</p>
+        <p class="doux">Pour 100 g : {kcal(produit.kcal!)} · P {produit.proteines!.toLocaleString('fr-FR')} g · L {produit.lipides!.toLocaleString('fr-FR')} g · G {produit.glucides!.toLocaleString('fr-FR')} g</p>
         <div class="grille2">
           <button class="second" onClick={() => { setMessage('Corrige les valeurs si besoin.'); setEtat('formulaire'); }}>Corriger</button>
           <button onClick={async () => {

@@ -62,9 +62,9 @@ export function Aujourdhui(props: {
         <div class="alerte">{a.message}</div>
       ))}
 
-      <CarteSeances d={d} modifiable titre="Activité du jour" />
       <CartesRepas d={d} modifiable />
       <p class="doux">En grisé : prévu, pas encore compté. Appuie sur le rond quand un aliment est mangé, ou sur « Mangé » pour tout le repas. Appuie sur un aliment pour changer sa quantité ou le remplacer.</p>
+      <CarteSeances d={d} modifiable titre="Activité du jour" />
 
       <BilanDuJour jour={jour} b={d.bilanJour} />
     </>

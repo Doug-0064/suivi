@@ -49,8 +49,8 @@ export function Journal() {
           ))}
           <button class={modifier ? 'large' : 'second large'} onClick={() => setModifier(!modifier)}>{modifier ? 'Terminé' : 'Modifier'}</button>
           {modifier && <p class="doux">Tu modifies {jour === jourLocal() ? 'la journée en cours' : `le ${dateLongue(jour)}`}. Chaque changement est enregistré tout de suite.</p>}
-          <CarteSeances key={`s${modifier}`} d={d} modifiable={modifier} detailOuvert={d.passe && !modifier} />
           <CartesRepas key={`r${modifier}`} d={d} modifiable={modifier} />
+          <CarteSeances key={`s${modifier}`} d={d} modifiable={modifier} detailOuvert={d.passe && !modifier} />
         </>
       )}
     </>
