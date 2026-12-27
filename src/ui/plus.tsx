@@ -23,8 +23,8 @@ const GROUPES: { titre: string; pages: { id: PagePlus; titre: string; aide?: str
   {
     titre: 'Aliments',
     pages: [
-      { id: 'ajout', titre: 'Ajout aliment', aide: 'À l’unité, par scan ou par Excel' },
-      { id: 'aliments', titre: 'Aliments', aide: 'Chercher et corriger une fiche' },
+      { id: 'ajout', titre: 'Ajout aliment', aide: 'Ajouter ou supprimer mes aliments' },
+      { id: 'aliments', titre: 'Aliments', aide: 'Par catégorie, avec leur fiche' },
       { id: 'plats', titre: 'Plats', aide: 'Recettes maison, valeurs pour 100 g' },
     ],
   },

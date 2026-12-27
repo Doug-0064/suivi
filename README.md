@@ -19,7 +19,9 @@ Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-ch
   trois refus ; liste de courses (grande course, puis frais par 3 jours).
 - **Plats** : recettes comptées comme un aliment, valeurs pour 100 g calculées. Un plat de la V2 avec un repas habituel, ou cité par les
   menus type, devient un **menu** ; le choix se change sur sa fiche.
-- **Aliments** : ajout, scan et Excel en tête de liste ; groupes « plus utilisés », « ajoutés », « Anses ».
+- **Aliments** : quatre catégories, « Les plus utilisés » (plus de 5 fois sur les 30 derniers jours), « Mes aliments », « Mes plats », « Anses ».
+  L'ajout (formulaire, scan, Excel) et la suppression se font dans « Ajout aliment ». Un aliment supprimé n'est plus proposé, mais garde ses
+  valeurs dans les journées, les plats et les menus qui l'utilisent.
 - **Import du plan** : deux colonnes facultatives, `paliers` (onglet Seances, par exemple
   `Échauffement : 10 min 55 % ; 3 x (8 min 95 % + 4 min 55 %)`) et `nature` (onglet Plats, `plat` ou `menu`). Les anciens fichiers restent lisibles.
 - **Données V2 conservées** : la base passe en version 3 en ajoutant quatre tables, sans réécrire d'enregistrement

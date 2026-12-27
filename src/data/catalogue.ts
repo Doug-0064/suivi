@@ -12,7 +12,7 @@ export interface Aliment extends AlimentNutrition {
   categorie?: Categorie;
   mois?: number[];
   codeBarre?: string;
-  /** Gardé pour relire l'historique, mais plus proposé (plat supprimé, menu). */
+  /** Gardé pour relire l'historique, mais plus proposé (aliment ou plat supprimé, menu). */
   masque?: boolean;
   favori?: boolean;
   /** Valeurs absentes dans Ciqual, signalées sur la fiche. */
@@ -66,8 +66,9 @@ export function depuisCiqual(l: (string | number)[]): Aliment {
 export function fusionnerCatalogue(ciqual: Aliment[], perso: AlimentPerso[]): Map<string, Aliment> {
   const m = new Map(ciqual.map((a) => [a.id, a]));
   for (const p of perso) {
-    if (p.supprime) continue;
     const base = m.get(p.id);
+    // Un aliment ajouté puis supprimé reste lisible pour l'historique, les plats et les menus, sans être proposé.
+    if (p.supprime && base) continue;
     const def = <T,>(v: T | undefined, d: T) => (v === undefined ? d : v);
     const nom = p.nom ?? base?.nom ?? 'Sans nom';
     const a: Aliment = {
@@ -90,6 +91,7 @@ export function fusionnerCatalogue(ciqual: Aliment[], perso: AlimentPerso[]): Ma
       libelleUnite: p.libelleUnite ?? base?.libelleUnite,
       favori: p.favori ?? false,
       manquantes: base?.manquantes ?? [],
+      ...(p.supprime ? { masque: true } : {}),
     };
     m.set(a.id, a);
   }
@@ -164,35 +166,41 @@ export function ajouterPlats(cat: Map<string, Aliment>, plats: Plat[], idsMenusT
   return cat;
 }
 
-/** Rang d'un aliment dans la recherche : ceux que tu utilises, puis tes ingrédients, puis la base Anses. */
-export type Rang = 'utilise' | 'mes-ingredients' | 'anses';
-export const LIBELLES_RANG: Record<Rang, string> = { utilise: 'Les plus utilisés', 'mes-ingredients': 'Mes aliments ajoutés et mes plats', anses: 'Base Anses (Ciqual)' };
+/** Plus de 5 utilisations sur les 30 derniers jours : « les plus utilisés ». */
+export const JOURS_RECENTS = 30;
+export const SEUIL_PLUS_UTILISE = 5;
+export const estPlusUtilise = (id: string, recents: Map<string, number>) => (recents.get(id) ?? 0) > SEUIL_PLUS_UTILISE;
+
+/** Rang d'un aliment dans la recherche : les plus utilisés, ceux déjà utilisés, mes aliments, mes plats, puis la base Anses. */
+export type Rang = 'utilise' | 'connu' | 'mes-ingredients' | 'mes-plats' | 'anses';
+export const LIBELLES_RANG: Record<Rang, string> = { utilise: 'Les plus utilisés', connu: 'Favoris et déjà utilisés', 'mes-ingredients': 'Mes aliments', 'mes-plats': 'Mes plats', anses: 'Base Anses (Ciqual)' };
 
 /** Nombre d'utilisations par aliment ; une liste de récents vaut un classement décroissant. */
 export type Usages = Map<string, number> | string[];
 const versMap = (u: Usages | undefined) => (Array.isArray(u) ? new Map(u.map((id, i) => [id, u.length - i])) : (u ?? new Map<string, number>()));
 
-export function rangDe(a: Aliment, usages: Map<string, number>): Rang {
-  if (a.favori || (usages.get(a.id) ?? 0) > 0) return 'utilise';
-  return a.source === 'ciqual' ? 'anses' : 'mes-ingredients';
+export function rangDe(a: Aliment, usages: Map<string, number>, recents: Map<string, number>): Rang {
+  if (estPlusUtilise(a.id, recents)) return 'utilise';
+  if (a.favori || (usages.get(a.id) ?? 0) > 0) return 'connu';
+  return a.source === 'ciqual' ? 'anses' : a.source === 'plat' ? 'mes-plats' : 'mes-ingredients';
 }
 
 /**
- * Recherche insensible aux accents : tous les mots doivent figurer. En tête les aliments utilisés
- * (favoris, puis du plus au moins utilisé), puis tes ingrédients ajoutés ou importés, puis la base Anses ;
+ * Recherche insensible aux accents : tous les mots doivent figurer. En tête les plus utilisés des 30 derniers
+ * jours (`recents`), puis les favoris et aliments déjà utilisés, mes aliments, mes plats, et la base Anses ;
  * dans chaque groupe, les noms qui commencent par la recherche, puis les plus courts.
  */
-export function rechercherClasse(aliments: Iterable<Aliment>, texte: string, usages?: Usages, max = 50): { aliment: Aliment; rang: Rang }[] {
+export function rechercherClasse(aliments: Iterable<Aliment>, texte: string, usages?: Usages, max = 50, recents: Map<string, number> = new Map()): { aliment: Aliment; rang: Rang }[] {
   const u = versMap(usages);
   const mots = normaliser(texte).split(/\s+/).filter(Boolean);
   const debut = mots.join(' ');
-  const ORDRE: Record<Rang, number> = { utilise: 0, 'mes-ingredients': 1, anses: 2 };
+  const ORDRE: Record<Rang, number> = { utilise: 0, connu: 1, 'mes-ingredients': 2, 'mes-plats': 3, anses: 4 };
   const res: { aliment: Aliment; rang: Rang; cle: number[] }[] = [];
   for (const a of aliments) {
     if (a.masque) continue;
     if (!mots.every((m) => a.nomNorm.includes(m))) continue;
-    const rang = rangDe(a, u);
-    res.push({ aliment: a, rang, cle: [ORDRE[rang], a.favori ? 0 : 1, -(u.get(a.id) ?? 0), a.nomNorm.startsWith(debut) ? 0 : 1, a.nom.length] });
+    const rang = rangDe(a, u, recents);
+    res.push({ aliment: a, rang, cle: [ORDRE[rang], rang === 'utilise' ? -recents.get(a.id)! : a.favori ? 0 : 1, -(u.get(a.id) ?? 0), a.nomNorm.startsWith(debut) ? 0 : 1, a.nom.length] });
   }
   res.sort((x, y) => {
     for (let i = 0; i < x.cle.length; i++) if (x.cle[i] !== y.cle[i]) return x.cle[i] - y.cle[i];

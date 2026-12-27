@@ -30,12 +30,12 @@ export function Selecteur(props: { titre: string; avecMenus?: boolean; quantiteF
   const [type, setType] = useState<TypeUnite>('g');
   const [scan, setScan] = useState(false);
   const donnees = useLive(async () => {
-    const [cat, usages, plats, plan] = await Promise.all([depot.catalogue(), depot.usages(), depot.plats(), db.plan.get('plan')]);
+    const [cat, usages, recents, plats, plan] = await Promise.all([depot.catalogue(), depot.usages(), depot.usagesRecents(), depot.plats(), db.plan.get('plan')]);
     const types = depot.idsMenusType(plan);
-    return { cat, usages, menus: plats.filter((p) => estMenu(p, types)) };
+    return { cat, usages, recents, menus: plats.filter((p) => estMenu(p, types)) };
   }, []);
 
-  const resultats = useMemo(() => (donnees ? resultatsClasses(donnees.cat, texte, donnees.usages).filter((r) => r.aliment.id !== props.exclure) : []), [donnees, texte]);
+  const resultats = useMemo(() => (donnees ? resultatsClasses(donnees.cat, texte, donnees.usages, donnees.recents).filter((r) => r.aliment.id !== props.exclure) : []), [donnees, texte]);
   const menus = useMemo(() => {
     if (!props.avecMenus || !donnees) return [];
     const mots = normaliser(texte).split(/\s+/).filter(Boolean);
@@ -121,17 +121,17 @@ export function Selecteur(props: { titre: string; avecMenus?: boolean; quantiteF
 }
 
 /**
- * Résultats de recherche en trois groupes : les plus utilisés, mes ingrédients (ajoutés ou importés),
- * puis la base Anses. Sans texte, seuls les deux premiers groupes sont proposés.
+ * Résultats de recherche par groupe : les plus utilisés, déjà utilisés, mes aliments, mes plats, base Anses.
+ * Sans texte, la base Anses n'est pas listée.
  */
-export function resultatsClasses(cat: Map<string, Aliment>, texte: string, usages: Map<string, number>) {
+export function resultatsClasses(cat: Map<string, Aliment>, texte: string, usages: Map<string, number>, recents: Map<string, number>) {
   const vide = !texte.trim();
-  const r = rechercherClasse(cat.values(), texte, usages, vide ? 400 : 80);
+  const r = rechercherClasse(cat.values(), texte, usages, vide ? 400 : 80, recents);
   return vide ? r.filter((x) => x.rang !== 'anses') : r;
 }
 
 export function ListeClassee(props: { resultats: { aliment: Aliment; rang: Rang }[]; usages?: Map<string, number>; choisir: (a: Aliment) => void; avecKcal?: boolean }) {
-  const groupes: Rang[] = ['utilise', 'mes-ingredients', 'anses'];
+  const groupes = Object.keys(LIBELLES_RANG) as Rang[];
   return (
     <>
       {groupes.map((g) => {

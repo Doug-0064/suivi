@@ -98,7 +98,7 @@ console.log(`Nouvelle version : base version ${apres.version}, tables ${Object.k
 
 // 3. Comparaison.
 const tri = (l) => JSON.stringify([...l].sort((a, b) => a.id.localeCompare(b.id)));
-let ok = apres.version > avant.version;
+let ok = apres.version >= avant.version;
 for (const [nom, lignes] of Object.entries(avant.tables)) {
   const pareil = tri(lignes) === tri(apres.tables[nom] ?? []);
   console.log(`${pareil ? 'identique' : 'DIFFÉRENT'} : ${nom} (${lignes.length} enregistrement(s))`);

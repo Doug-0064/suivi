@@ -192,7 +192,7 @@ export function ingredientsHabituels(x: ContexteMenus): Ingredient[] {
   const lignesPlats = [...x.plats.values()].filter((p) => !p.supprime).flatMap((p) => p.lignes);
   const ids = new Set(x.frigo.keys());
   const miens = mesIngredients(x.cat, x.usages, lignesPlats);
-  const l = [...miens, ...[...ids].flatMap((id) => (miens.some((a) => a.id === id) ? [] : [x.cat.get(id)!]))].filter((a) => a.kcal !== null || a.proteines !== null);
+  const l = [...miens, ...[...ids].flatMap((id) => (miens.some((a) => a.id === id) ? [] : [x.cat.get(id)!]))].filter((a) => !a.masque && (a.kcal !== null || a.proteines !== null));
   // Un aliment ajouté ou favori passe avant un aliment de la base Anses peu utilisé.
   const pref = (a: Aliment) => (x.usages.get(a.id) ?? 0) + (a.favori ? 5 : 0) + (a.source !== 'ciqual' ? 3 : 0);
   const res: Ingredient[] = l.map((a) => ({ aliment: a, preference: pref(a) })).sort((a, b) => b.preference! - a.preference!);
@@ -231,7 +231,8 @@ export function proposerMenus(x: ContexteMenus, d: DemandeMenus): JourGenere[] {
   if (!d.jours.length) return [];
   const lundi = lundiDe(d.jours[0]);
   const dimanche = ajouterJours(lundi, 6);
-  const biblio = bibliotheque(x).filter((m) => !m.misDeCote);
+  // Un menu qui contient un aliment supprimé reste dans la bibliothèque, mais n'est plus proposé.
+  const biblio = bibliotheque(x).filter((m) => !m.misDeCote && m.lignes.every((l) => !x.cat.get(l.alimentId)!.masque));
   const jours: JourAFaire[] = [];
   const mange = new Map<string, number>();
   const aRefaire = new Set<string>();
