@@ -62,22 +62,22 @@ await page.getByLabel("Poids à jeun aujourd'hui (kg)").fill('90');
 await page.getByRole('button', { name: /Commencer/ }).click();
 await page.getByText('Il reste').waitFor();
 await page.evaluate(() => navigator.serviceWorker.ready);
-// Quelques données fictives de plus, écrites comme le ferait l'application.
+// Données fictives : la sauvegarde V2 des tests, écrite dans toutes les tables que connaît l'ancienne version.
+const fictif = JSON.parse(await readFile(new URL('../tests/fixtures/sauvegarde-v2.json', import.meta.url), 'utf8')).tables;
 await page.evaluate(
-  () =>
-    new Promise((ok) => {
+  (tables) =>
+    new Promise((ok, ko) => {
       const r = indexedDB.open('suivi');
       r.onsuccess = () => {
         const db = r.result;
-        const t = db.transaction(['entrees', 'seances', 'pesees', 'aliments'], 'readwrite');
-        const h = { creeLe: '2026-03-02T08:00:00.000Z', modifieLe: '2026-03-02T08:00:00.000Z' };
-        t.objectStore('entrees').put({ id: 'e1', ...h, jour: '2026-03-02', repas: 'dejeuner', alimentId: 'ciqual:22000', quantite: 2, type: 'u', origine: 'ajoute' });
-        t.objectStore('seances').put({ id: 's1', ...h, jour: '2026-03-02', type: 'renfo', statut: 'faite', prevu: { dureeMin: 45 }, reel: { dureeMin: 50 }, ressenti: 6 });
-        t.objectStore('pesees').put({ id: 'p1', ...h, dateHeure: '2026-03-01T07:00', poidsKg: 90.4 });
-        t.objectStore('aliments').put({ id: 'ciqual:22000', ...h, source: 'ciqual', favori: true });
+        const noms = Object.keys(tables).filter((n) => db.objectStoreNames.contains(n));
+        const t = db.transaction(noms, 'readwrite');
+        for (const n of noms) for (const e of tables[n]) t.objectStore(n).put(e);
         t.oncomplete = () => (db.close(), ok());
+        t.onerror = () => ko(t.error);
       };
     }),
+  fictif,
 );
 await page.reload();
 await page.getByText('Il reste').waitFor();

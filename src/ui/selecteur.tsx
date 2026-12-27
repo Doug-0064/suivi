@@ -1,61 +1,53 @@
 import { useMemo, useState } from 'preact/hooks';
-import { apportPour, type TypeUnite } from '../core/aliments';
-import { LIBELLES_RANG, rechercherClasse, type Aliment, type Rang } from '../data/catalogue';
+import { apportPour, normaliser, type TypeUnite } from '../core/aliments';
+import { estMenu, LIBELLES_RANG, rechercherClasse, type Aliment, type Rang } from '../data/catalogue';
 import * as depot from '../data/depot';
 import { db } from '../data/depot';
 import type { Plat } from '../data/modele';
 import { Bascule, Feuille } from './commun';
 import { kcal, nombre } from './format';
 import { useLive } from './hooks';
+import { Scan } from './scan';
 
 export type Choix =
-  | { genre: 'aliment'; aliment: Aliment; quantite: number; type: TypeUnite }
-  | { genre: 'plat'; plat: Plat; quantite: number };
+  | { genre: 'aliment'; aliment: Aliment; quantite: number; type: TypeUnite; sansQuantite?: boolean }
+  | { genre: 'menu'; plat: Plat; quantite: number };
 
-/** Dernière quantité utilisée pour un aliment ou un plat, pour préremplir la saisie. */
+/** Dernière quantité utilisée pour un aliment, pour préremplir la saisie. */
 async function derniereQuantite(id: string) {
-  const e = await db.entrees.orderBy('modifieLe').reverse().filter((x) => !x.supprime && (x.alimentId === id || x.platId === id)).first();
+  const e = await db.entrees.orderBy('modifieLe').reverse().filter((x) => !x.supprime && x.alimentId === id).first();
   return e ? { quantite: e.quantite, type: e.type } : undefined;
 }
 
 /**
- * Recherche d'un aliment ou d'un plat, puis quantité et type g ou u côte à côte.
+ * Recherche d'un aliment, d'une recette ou d'un menu, puis quantité et type g ou u côte à côte.
  * Aliment déjà utilisé : appui sur la ligne, puis « Ajouter » (quantité préremplie).
  */
-export function Selecteur(props: { titre: string; avecPlats?: boolean; valider: (c: Choix) => void | Promise<void>; fermer: () => void }) {
+export function Selecteur(props: { titre: string; avecMenus?: boolean; quantiteFacultative?: boolean; exclure?: string; valider: (c: Choix) => void | Promise<void>; fermer: () => void }) {
   const [texte, setTexte] = useState('');
   const [choisi, setChoisi] = useState<{ aliment?: Aliment; plat?: Plat } | null>(null);
   const [qte, setQte] = useState('');
   const [type, setType] = useState<TypeUnite>('g');
+  const [scan, setScan] = useState(false);
   const donnees = useLive(async () => {
-    const [cat, usages, plats] = await Promise.all([depot.catalogue(), depot.usages(), depot.plats()]);
-    return { cat, usages, plats };
+    const [cat, usages, plats, plan] = await Promise.all([depot.catalogue(), depot.usages(), depot.plats(), db.plan.get('plan')]);
+    const types = depot.idsMenusType(plan);
+    return { cat, usages, menus: plats.filter((p) => estMenu(p, types)) };
   }, []);
 
-  const resultats = useMemo(() => {
-    if (!donnees) return [];
-    return resultatsClasses(donnees.cat, texte, donnees.usages);
-  }, [donnees, texte]);
-
-  const plats = useMemo(() => {
-    if (!props.avecPlats || !donnees) return [];
-    const t = texte.trim().toLowerCase();
-    const u = (id: string) => donnees.usages.get(id) ?? 0;
-    return donnees.plats.filter((p) => !t || p.nom.toLowerCase().includes(t)).sort((a, b) => u(b.id) - u(a.id));
-  }, [donnees, texte, props.avecPlats]);
+  const resultats = useMemo(() => (donnees ? resultatsClasses(donnees.cat, texte, donnees.usages).filter((r) => r.aliment.id !== props.exclure) : []), [donnees, texte]);
+  const menus = useMemo(() => {
+    if (!props.avecMenus || !donnees) return [];
+    const mots = normaliser(texte).split(/\s+/).filter(Boolean);
+    return donnees.menus.filter((p) => mots.every((m) => normaliser(p.nom).includes(m)));
+  }, [donnees, texte, props.avecMenus]);
 
   async function choisirAliment(a: Aliment) {
     const der = await derniereQuantite(a.id);
     const t = der?.type ?? a.uniteDefaut;
     setChoisi({ aliment: a });
     setType(t === 'u' && !a.poidsUnitaireG ? 'g' : t);
-    setQte(der ? String(der.quantite).replace('.', ',') : t === 'u' ? '1' : '100');
-  }
-
-  async function choisirPlat(p: Plat) {
-    const der = await derniereQuantite(p.id);
-    setChoisi({ plat: p });
-    setQte(der ? String(der.quantite).replace('.', ',') : '1');
+    setQte(der ? String(Math.round(der.quantite * 100) / 100).replace('.', ',') : t === 'u' ? '1' : '100');
   }
 
   function basculer(t: TypeUnite) {
@@ -71,6 +63,13 @@ export function Selecteur(props: { titre: string; avecPlats?: boolean; valider: 
   const q = nombre(qte);
   const apercu = choisi?.aliment && q !== undefined ? (() => { try { return apportPour(q, type, choisi.aliment!); } catch { return undefined; } })() : undefined;
 
+  if (scan) {
+    return <Scan fermer={() => setScan(false)} choisir={async (id) => {
+      const a = (await depot.catalogue()).get(id);
+      setScan(false);
+      if (a) await choisirAliment(a);
+    }} />;
+  }
   return (
     <Feuille titre={props.titre} fermer={props.fermer}>
       {choisi ? (
@@ -78,37 +77,43 @@ export function Selecteur(props: { titre: string; avecPlats?: boolean; valider: 
           <p><strong>{choisi.aliment?.nom ?? choisi.plat?.nom}</strong></p>
           <div class="qte">
             <input inputMode="decimal" autoFocus value={qte} onInput={(e) => setQte((e.target as HTMLInputElement).value)}
-              aria-label={choisi.plat ? 'Échelle (1 = recette)' : 'Quantité'} />
+              aria-label={choisi.plat ? 'Échelle (1 = menu enregistré)' : 'Quantité'} />
             {choisi.aliment ? (
-              <Bascule valeur={type} changer={basculer} options={[
-                { v: 'g', l: 'g' },
-                { v: 'u', l: choisi.aliment.libelleUnite ? `u (${choisi.aliment.libelleUnite})` : 'u', desactive: !choisi.aliment.poidsUnitaireG },
-              ]} />
+              <Bascule valeur={type} changer={basculer}
+                options={[{ v: 'g', l: 'g' }, { v: 'u', l: choisi.aliment.libelleUnite ?? 'u', desactive: !choisi.aliment.poidsUnitaireG }]} />
             ) : (
-              <span class="doux">× recette</span>
+              <span class="doux">× le menu</span>
             )}
           </div>
           {apercu && <p class="doux">{kcal(apercu.kcal)} · P {Math.round(apercu.proteinesG)} g · L {Math.round(apercu.lipidesG)} g · G {Math.round(apercu.glucidesG)} g</p>}
-          <div class="grille2" style={{ marginTop: 12 }}>
+          {choisi.plat && <p class="doux">Chaque aliment du menu est ajouté sur sa propre ligne.</p>}
+          <div class="grille2">
             <button class="second" onClick={() => setChoisi(null)}>Retour</button>
-            <button disabled={q === undefined || q <= 0} onClick={async () => {
-              if (choisi.aliment) await props.valider({ genre: 'aliment', aliment: choisi.aliment, quantite: q!, type });
-              else await props.valider({ genre: 'plat', plat: choisi.plat!, quantite: q! });
-            }}>Ajouter</button>
+            <button disabled={q === undefined || q <= 0} onClick={() =>
+              props.valider(choisi.aliment ? { genre: 'aliment', aliment: choisi.aliment, quantite: q!, type } : { genre: 'menu', plat: choisi.plat!, quantite: q! })}>Ajouter</button>
           </div>
+          {props.quantiteFacultative && choisi.aliment && (
+            <button class="discret large" onClick={() => props.valider({ genre: 'aliment', aliment: choisi.aliment!, quantite: 0, type, sansQuantite: true })}>J’en ai, sans préciser la quantité</button>
+          )}
         </>
       ) : (
         <>
-          <input type="search" placeholder="Rechercher un aliment" value={texte} onInput={(e) => setTexte((e.target as HTMLInputElement).value)} />
-          {plats.length > 0 && (
-            <ul class="liste">
-              {plats.map((p) => (
-                <li><button class="choix" onClick={() => choisirPlat(p)}>🍽 {p.nom}</button></li>
-              ))}
-            </ul>
+          <div class="ligne">
+            <input class="etire" type="search" placeholder="Rechercher un aliment" value={texte} onInput={(e) => setTexte((e.target as HTMLInputElement).value)} />
+            <button class="second" onClick={() => setScan(true)}>Scanner</button>
+          </div>
+          {menus.length > 0 && (
+            <section>
+              <p class="doux groupe">Mes menus</p>
+              <ul class="liste">
+                {menus.map((p) => (
+                  <li><button class="choix" onClick={() => { setChoisi({ plat: p }); setQte('1'); }}>🍽 {p.nom}</button></li>
+                ))}
+              </ul>
+            </section>
           )}
           <ListeClassee resultats={resultats} usages={donnees?.usages} choisir={choisirAliment} avecKcal />
-          {donnees && texte && resultats.length === 0 && <p class="doux">Aucun aliment trouvé.</p>}
+          {donnees && texte && resultats.length === 0 && menus.length === 0 && <p class="doux">Aucun aliment trouvé.</p>}
         </>
       )}
     </Feuille>
@@ -141,7 +146,7 @@ export function ListeClassee(props: { resultats: { aliment: Aliment; rang: Rang 
                 return (
                   <li key={a.id}>
                     <button class="choix" onClick={() => props.choisir(a)}>
-                      <span class="etire">{a.favori ? '★ ' : ''}{a.nom}
+                      <span class="etire">{a.favori ? '★ ' : ''}{a.source === 'plat' ? '🍲 ' : ''}{a.nom}
                         {props.avecKcal && <><br /><span class="doux">{a.kcal !== null ? `${Math.round(a.kcal)} kcal / 100 g` : 'kcal inconnues'}{n > 0 ? ` · utilisé ${n} fois` : ''}</span></>}
                       </span>
                     </button>

@@ -28,6 +28,8 @@ export interface Coefficients {
   glucidesBonusSeanceLongueG: number;
   seanceLongueMin: number;
   lipidesMinG: number;
+  legumesMinG: number; // par jour, dans les menus proposés
+  legumesMaxG: number;
   // Poids
   constanteTendanceJours: number; // 7
   seuilPerteRapideKgSem: number; // 0,9
@@ -60,6 +62,8 @@ export const COEFFICIENTS_DEFAUT: Coefficients = {
   glucidesBonusSeanceLongueG: 30,
   seanceLongueMin: 120,
   lipidesMinG: 60,
+  legumesMinG: 600,
+  legumesMaxG: 800,
   constanteTendanceJours: 7,
   seuilPerteRapideKgSem: 0.9,
   seuilStagnationKgSem: 0.3,

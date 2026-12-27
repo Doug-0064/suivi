@@ -2,13 +2,17 @@ import Dexie, { type Table } from 'dexie';
 import type {
   AlimentPerso,
   BilanJourEnr,
+  CourseEnr,
   EntreeRepas,
   Enregistrement,
+  FrigoEnr,
+  MenuProposeEnr,
   NiveauEnr,
   ObjectifSportifEnr,
   PeseeEnr,
   PlanEnr,
   Plat,
+  PreferenceMenuEnr,
   Profil,
   RecalageEnr,
   Reglages,
@@ -40,6 +44,14 @@ export const SCHEMA_V2 = {
   niveaux: 'id',
 };
 
+/** V3 : là encore, uniquement des tables nouvelles et des champs facultatifs. */
+export const SCHEMA_V3 = {
+  frigo: 'id',
+  menusProposes: 'id, jour',
+  preferencesMenus: 'id',
+  courses: 'id, semaine',
+};
+
 export class Base extends Dexie {
   profil!: Table<Profil, string>;
   reglages!: Table<Reglages, string>;
@@ -54,11 +66,16 @@ export class Base extends Dexie {
   recalages!: Table<RecalageEnr, string>;
   objectifsSportifs!: Table<ObjectifSportifEnr, string>;
   niveaux!: Table<NiveauEnr, string>;
+  frigo!: Table<FrigoEnr, string>;
+  menusProposes!: Table<MenuProposeEnr, string>;
+  preferencesMenus!: Table<PreferenceMenuEnr, string>;
+  courses!: Table<CourseEnr, string>;
 
   constructor(nom = 'suivi') {
     super(nom);
     this.version(1).stores(SCHEMA_V1);
     this.version(2).stores(SCHEMA_V2);
+    this.version(3).stores(SCHEMA_V3);
   }
 }
 

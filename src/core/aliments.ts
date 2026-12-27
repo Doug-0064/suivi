@@ -1,5 +1,12 @@
 import type { Macros } from './objectif';
 
+/** « 2 œufs », « 1,5 kiwi », « 2 c. à s. » : quantité et libellé d'unité accordés. */
+export function texteUnites(n: number, libelle = 'u'): string {
+  const v = Math.round(n * 100) / 100;
+  const s = v >= 2 && /^[\p{L}]{2,}$/u.test(libelle) && !/[sxz]$/.test(libelle) ? 's' : '';
+  return `${String(v).replace('.', ',')} ${libelle}${s}`;
+}
+
 export type TypeUnite = 'g' | 'u';
 
 /** Valeurs pour 100 g. `null` = valeur absente dans la source, signalée sur la fiche. */

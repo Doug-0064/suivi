@@ -2,6 +2,7 @@ import { normaliser, type TypeUnite } from './aliments';
 import { ecartJours } from './dates';
 import { lireAliments, ONGLET_ALIMENTS, type AlimentImporte } from './import-aliments';
 import { JOURS_SEMAINE, TRAVAUX, type BlocPlan, type ChargeSemaine, type JourSemaine, type MenuType, type SeancePlan, type SemainePlan } from './plan';
+import { lirePaliers, type Palier } from './paliers';
 import type { TypeSeance, ValeursSeance } from './seances';
 import { ErreurValeur, lireLignes, lireOnglet, trouverOnglet, type DefOnglet, type ErreurLigne, type Ligne, type Lignes } from './tableur';
 
@@ -10,6 +11,7 @@ import { ErreurValeur, lireLignes, lireOnglet, trouverOnglet, type DefOnglet, ty
 const TYPES: TypeSeance[] = ['rando', 'velo', 'ski', 'renfo', 'cardio', 'hometrainer'];
 const CHARGES: ChargeSemaine[] = ['normale', 'dure', 'allegee'];
 const REPAS = ['petit-dejeuner', 'dejeuner', 'diner', 'collation'] as const;
+const NATURES = ['plat', 'menu'] as const;
 const UNITES: TypeUnite[] = ['g', 'u'];
 
 export const ONGLETS_PLAN: DefOnglet[] = [
@@ -45,6 +47,7 @@ export const ONGLETS_PLAN: DefOnglet[] = [
       { nom: 'sac_kg', obligatoire: false, aide: 'poids du sac en kg' },
       { nom: 'vitesse_kmh', obligatoire: false, aide: 'vitesse moyenne prévue (vélo)' },
       { nom: 'pct_ftp', obligatoire: false, aide: 'home trainer : puissance visée en % de la FTP' },
+      { nom: 'paliers', obligatoire: false, aide: 'home trainer, durées et % de la FTP séparés par des points-virgules : 10 min 55 % ; 3 x (8 min 95 % + 4 min 55 %) ; 10 min 50 %' },
       { nom: 'ressenti_prevu', obligatoire: false, aide: 'difficulté prévue de 1 à 10' },
       { nom: 'dure', obligatoire: false, aide: 'oui si séance dure ; vide = non', liste: ['oui', 'non'] },
       { nom: 'fixe', obligatoire: false, aide: 'oui = garde sa date et n\'est jamais allégée ; vide = non', liste: ['oui', 'non'] },
@@ -64,8 +67,9 @@ export const ONGLETS_PLAN: DefOnglet[] = [
     nom: 'Plats',
     colonnes: [
       { nom: 'plat', obligatoire: true, aide: 'nom du plat ; une ligne par ingrédient' },
+      { nom: 'nature', obligatoire: false, aide: "plat = recette cuisinée, comptée comme un aliment (vinaigrette, bourguignon) ; menu = aliments mangés ensemble, affichés un par un ; vide = menu si un repas est indiqué, sinon plat", liste: NATURES },
       { nom: 'repas', obligatoire: false, aide: 'repas habituel', liste: REPAS },
-      { nom: 'aliment', obligatoire: true, aide: "nom exact de l'aliment" },
+      { nom: 'aliment', obligatoire: true, aide: "nom exact de l'aliment, ou d'une recette de nature « plat »" },
       { nom: 'code_ciqual', obligatoire: false, aide: "prioritaire sur le nom s'il est rempli" },
       { nom: 'quantite', obligatoire: true, aide: 'quantité' },
       { nom: 'unite', obligatoire: true, aide: 'g ou u', liste: UNITES },
@@ -87,13 +91,14 @@ export const ONGLETS_PLAN: DefOnglet[] = [
 export interface AlimentConnu {
   id: string;
   nom: string;
-  source: 'ciqual' | 'manuel' | 'codebarre';
+  source: 'ciqual' | 'manuel' | 'codebarre' | 'plat';
   poidsUnitaireG?: number;
 }
 
 export interface PlatImporte {
   nom: string;
   repas?: (typeof REPAS)[number];
+  nature?: (typeof NATURES)[number];
   lignes: { alimentId: string; quantite: number; type: TypeUnite }[];
 }
 
@@ -116,6 +121,8 @@ export interface PlanLu {
 
 /** Préfixe des identifiants provisoires des aliments de l'onglet Aliments, remplacés à l'import. */
 export const NOUVEL_ALIMENT = 'nouveau:';
+/** Idem pour les recettes de l'onglet Plats citées par un autre plat ou menu du fichier. */
+export const NOUVEAU_PLAT = 'nouveau-plat:';
 
 /**
  * Index des aliments par nom : ceux du fichier puis ceux ajoutés dans l'application passent avant Ciqual.
@@ -209,7 +216,19 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
     erreurs.push(...lu.erreurs);
     comptes.Aliments = aliments.length;
   }
-  const index = indexAliments(connus, aliments);
+  // Recettes du fichier (nature « plat ») : un menu peut les citer comme un aliment.
+  const recettes: AlimentConnu[] = [];
+  const brutsPlats = trouverOnglet(classeur, 'Plats');
+  if (brutsPlats) {
+    for (const l of lireOnglet(brutsPlats, def('Plats')).lignes) {
+      const nom = l.texte('plat');
+      if (nom && l.texte('nature')?.toLowerCase() === 'plat' && !recettes.some((r) => normaliser(r.nom) === normaliser(nom))) {
+        recettes.push({ id: NOUVEAU_PLAT + normaliser(nom), nom, source: 'plat', poidsUnitaireG: 1 });
+      }
+    }
+  }
+  const nomsRecettes = new Set(recettes.map((r) => normaliser(r.nom)));
+  const index = indexAliments([...recettes, ...[...connus].filter((a) => a.source !== 'plat' || !nomsRecettes.has(normaliser(a.nom)))], aliments);
 
   // Blocs : dates cohérentes, sans chevauchement.
   const blocs: BlocPlan[] = [];
@@ -247,6 +266,14 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
     const type = l.choixRequis('discipline', TYPES);
     const pctFtp = l.nombre('pct_ftp');
     if (pctFtp !== undefined && type !== 'hometrainer') throw new ErreurValeur('« pct_ftp » ne sert qu\'au home trainer');
+    let paliers: Palier[] | undefined;
+    const texte = l.texte('paliers');
+    if (texte) {
+      if (type !== 'hometrainer') throw new ErreurValeur('« paliers » ne sert qu\'au home trainer');
+      const lu = lirePaliers(texte);
+      if ('erreur' in lu) throw new ErreurValeur(`palier non compris : « ${lu.erreur} » (attendu : 10 min 55 % ou 3 x (8 min 95 % + 4 min 55 %))`);
+      paliers = lu.paliers;
+    }
     return {
       date: l.dateRequise('date'),
       type,
@@ -255,6 +282,7 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
       objectif: l.texte('objectif'),
       valeurs: valeurs(l),
       pctFtp,
+      paliers,
       ressentiPrevu: ressenti,
       dure: l.ouiNon('dure'),
       fixe: l.ouiNon('fixe'),
@@ -289,9 +317,12 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
       try {
         const repas = l.choix('repas', REPAS);
         if (repas) p.repas = repas;
+        const nature = l.choix('nature', NATURES);
+        if (nature) p.nature = nature;
         const a = resoudre(l, index);
         const type = l.choixRequis('unite', UNITES);
         if (type === 'u' && !a.poidsUnitaireG) throw new ErreurValeur(`« ${a.nom} » n'a pas de poids unitaire : quantité en g`);
+        if (a.id === NOUVEAU_PLAT + k) throw new ErreurValeur('un plat ne peut pas se contenir lui-même');
         const quantite = l.nombreRequis('quantite');
         if (quantite <= 0) throw new ErreurValeur('« quantite » doit être positive');
         p.lignes.push({ alimentId: a.id, quantite, type });
@@ -309,6 +340,17 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
       if (p.enErreur !== undefined) {
         avertissements.push(`Plat « ${p.nom} » ignoré : sa ligne ${p.enErreur} est en erreur.`);
         plats.delete(k);
+      }
+    }
+    // Un plat qui cite une recette ignorée l'est aussi.
+    for (let change = true; change; ) {
+      change = false;
+      for (const [k, p] of plats) {
+        const perdu = p.lignes.find((l) => l.alimentId.startsWith(NOUVEAU_PLAT) && !plats.has(l.alimentId.slice(NOUVEAU_PLAT.length)));
+        if (!perdu) continue;
+        avertissements.push(`Plat « ${p.nom} » ignoré : la recette « ${perdu.alimentId.slice(NOUVEAU_PLAT.length)} » qu'il utilise est en erreur.`);
+        plats.delete(k);
+        change = true;
       }
     }
     comptes.Plats = plats.size;

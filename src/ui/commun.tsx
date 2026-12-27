@@ -57,16 +57,18 @@ export function Champ(props: { libelle: string; children: ComponentChildren }) {
   );
 }
 
-export function Barre(props: { nom: string; objectif: number; consomme: number; couleur: string }) {
+export function Barre(props: { nom: string; unite?: string; objectif: number; consomme: number; couleur: string }) {
   const reste = props.objectif - props.consomme;
   const pct = props.objectif > 0 ? Math.min(100, (props.consomme / props.objectif) * 100) : 0;
   const depasse = reste < 0;
+  const u = props.unite ?? 'g';
+  const n = (v: number) => Math.round(v).toLocaleString('fr-FR');
   return (
     <div class="barre">
       <div class="entre">
         <strong>{props.nom}</strong>
         <span class={depasse ? 'depasse' : 'doux'}>
-          {Math.round(props.consomme)} / {Math.round(props.objectif)} g · {depasse ? `+${Math.round(-reste)} g` : `reste ${Math.round(reste)} g`}
+          {n(props.consomme)} / {n(props.objectif)} {u} · {depasse ? `+${n(-reste)} ${u}` : `reste ${n(reste)} ${u}`}
         </span>
       </div>
       <div class="piste">

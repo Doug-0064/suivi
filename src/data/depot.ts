@@ -2,9 +2,9 @@ import { apportPour, additionner, kcalCalculees, MACROS_ZERO, normaliser, type T
 import type { Jour } from '../core/dates';
 import type { Macros } from '../core/objectif';
 import { COEFFICIENTS_DEFAUT, type Coefficients } from '../core/reglages';
-import { depuisCiqual, fusionnerCatalogue, type Aliment, type FichierCiqual } from './catalogue';
+import { ajouterPlats, estMenu, fusionnerCatalogue, idAlimentPlat, lireCiqual, type Aliment, type FichierCiqual } from './catalogue';
 import { Base, horodater, maintenant } from './db';
-import type { AlimentPerso, BilanJourEnr, EntreeRepas, Enregistrement, NiveauEnr, ObjectifSportifEnr, PeseeEnr, Plat, Profil, Reglages, Seance } from './modele';
+import type { AlimentPerso, BilanJourEnr, EntreeRepas, Enregistrement, NiveauEnr, ObjectifSportifEnr, PeseeEnr, PlanEnr, Plat, Profil, Reglages, Seance } from './modele';
 
 export const db = new Base();
 
@@ -43,7 +43,8 @@ export const estConfirmee = (e: EntreeRepas) => e.confirme !== false;
 export async function supprimer(table: NomTableEnr, id: string) {
   const t = db.table<Enregistrement, string>(table);
   const e = await t.get(id);
-  if (e) await t.put({ ...e, supprime: true, modifieLe: maintenant() });
+  // Une séance supprimée à la main ne revient pas avec une nouvelle préparation de la semaine.
+  if (e) await t.put({ ...e, ...(table === 'seances' ? { modifieMain: true } : {}), supprime: true, modifieLe: maintenant() });
 }
 
 export async function mettreAJour<T extends Enregistrement>(table: NomTableEnr, e: T) {
@@ -57,14 +58,17 @@ let ciqual: Promise<{ aliments: Aliment[]; version: string }> | undefined;
 export function chargerCiqual() {
   ciqual ??= fetch(`${import.meta.env.BASE_URL}ciqual-2025.json`)
     .then((r) => r.json() as Promise<FichierCiqual>)
-    .then((f) => ({ aliments: f.aliments.map(depuisCiqual), version: f.version }));
+    .then((f) => ({ aliments: lireCiqual(f), version: f.version }));
   return ciqual;
 }
 
 export async function catalogue(): Promise<Map<string, Aliment>> {
-  const [{ aliments }, perso] = await Promise.all([chargerCiqual(), db.aliments.toArray()]);
-  return fusionnerCatalogue(aliments, perso);
+  const [{ aliments }, perso, recettes, plan] = await Promise.all([chargerCiqual(), db.aliments.toArray(), db.plats.toArray(), db.plan.get('plan')]);
+  return ajouterPlats(fusionnerCatalogue(aliments, perso), recettes, idsMenusType(plan));
 }
+
+/** Plats cités par les menus type du plan : ce sont des menus. */
+export const idsMenusType = (plan: PlanEnr | undefined) => new Set((plan && !plan.supprime ? plan.menus : []).map((m) => m.platId));
 
 export async function modifierAliment(id: string, champs: Partial<AlimentPerso>) {
   const ancien = await db.aliments.get(id);
@@ -80,7 +84,7 @@ export async function entreesDuJour(jour: Jour): Promise<EntreeRepas[]> {
 }
 
 export async function ajouterEntree(e: Omit<EntreeRepas, 'id' | 'creeLe' | 'modifieLe'>) {
-  await db.entrees.put(horodater<EntreeRepas>(e));
+  await db.entrees.put(horodater<EntreeRepas>({ ...e, confirmeLe: e.confirme === false ? undefined : (e.confirmeLe ?? maintenant()) }));
 }
 
 /** Identifiants des aliments et plats les plus récemment utilisés. */
@@ -99,6 +103,11 @@ export async function recents(max = 30): Promise<string[]> {
 
 export async function plats(): Promise<Plat[]> {
   return actifs(await db.plats.toArray()).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+}
+
+/** Tous les plats par identifiant, y compris supprimés : l'historique garde ses valeurs. */
+export async function platsParId(): Promise<Map<string, Plat>> {
+  return new Map((await db.plats.toArray()).map((p) => [p.id, p]));
 }
 
 export async function enregistrerPlat(p: Omit<Plat, 'id' | 'creeLe' | 'modifieLe'> & { id?: string; creeLe?: string }) {
@@ -243,16 +252,34 @@ export async function enregistrerNiveau(discipline: NiveauEnr['discipline'], val
 export async function confirmerRepas(jour: Jour, repas: EntreeRepas['repas']) {
   const t = maintenant();
   const lignes = (await db.entrees.where('[jour+repas]').equals([jour, repas]).toArray()).filter((e) => !e.supprime && e.confirme === false);
-  await db.entrees.bulkPut(lignes.map((e) => ({ ...e, confirme: true, modifieLe: t })));
+  await db.entrees.bulkPut(lignes.map((e) => ({ ...e, confirme: true, confirmeLe: t, modifieLe: t })));
 }
 
-/** Nombre d'utilisations de chaque aliment et plat dans les repas confirmés. */
+/**
+ * Nombre d'utilisations de chaque aliment dans les repas confirmés. Un menu compte pour chacun de ses aliments,
+ * une recette pour elle-même (« plat:<id> »).
+ */
 export async function usages(): Promise<Map<string, number>> {
+  const [entrees, recettes, plan] = await Promise.all([db.entrees.toArray(), db.plats.toArray(), db.plan.get('plan')]);
+  const parId = new Map(recettes.map((p) => [p.id, p]));
+  const types = idsMenusType(plan);
   const m = new Map<string, number>();
-  await db.entrees.each((e) => {
-    if (e.supprime || e.confirme === false) return;
-    const id = e.alimentId ?? e.platId;
-    if (id) m.set(id, (m.get(id) ?? 0) + 1);
-  });
+  const ajouter = (id: string) => m.set(id, (m.get(id) ?? 0) + 1);
+  for (const e of entrees) {
+    if (e.supprime || e.confirme === false) continue;
+    if (e.alimentId) ajouter(e.alimentId);
+    const p = e.platId ? parId.get(e.platId) : undefined;
+    if (p && estMenu(p, types)) p.lignes.forEach((l) => ajouter(l.alimentId));
+    else if (p) ajouter(idAlimentPlat(p.id));
+  }
   return m;
 }
+
+/** Aliment créé à partir d'un code-barres (Open Food Facts). */
+export async function enregistrerCodeBarre(a: AlimentSaisiCode): Promise<string> {
+  const ancien = (await db.aliments.toArray()).find((x) => !x.supprime && x.codeBarre === a.codeBarre);
+  const e = horodater<AlimentPerso>({ ...ancien, ...a, source: 'codebarre', uniteDefaut: ancien?.uniteDefaut ?? 'g' });
+  await db.aliments.put(e);
+  return e.id;
+}
+export type AlimentSaisiCode = Pick<AlimentPerso, 'nom' | 'kcal' | 'proteines' | 'lipides' | 'glucides' | 'fibres' | 'poidsUnitaireG' | 'libelleUnite'> & { codeBarre: string };

@@ -16,6 +16,8 @@ COLONNES = {
     'code': 'alim_code',
     'nom': 'alim_nom_fr',
     'groupe': 'alim_grp_nom_fr',
+    'sousGroupe': 'alim_ssgrp_nom_fr',
+    'sousSousGroupe': 'alim_ssssgrp_nom_fr',
     'kcal': 'Energie, Règlement UE N° 1169 2011 (kcal 100 g)',
     'proteines': 'Protéines, N x facteur de Jones (g 100 g)',
     'glucides': 'Glucides (g 100 g)',
@@ -62,6 +64,7 @@ def main(source, cible):
     idx = {entete(c): i for i, c in enumerate(next(lignes))}
     col = {k: idx[v] for k, v in COLONNES.items()}
     aliments = []
+    sous_groupes = {}  # « sous-groupe › sous-sous-groupe » : codes, pour classer les aliments (viande, légume…)
     for r in lignes:
         if r[col['code']] is None:
             continue
@@ -76,12 +79,16 @@ def main(source, cible):
         if unite:
             a += list(unite)
         aliments.append(a)
+        sous = ' › '.join(v for v in (r[col['sousGroupe']], r[col['sousSousGroupe']]) if v and v != '-')
+        if sous:
+            sous_groupes.setdefault(sous, []).append(a[0])
     sortie = {
         'source': 'Anses. 2025. Table de composition nutritionnelle des aliments Ciqual',
         'licence': 'Licence Ouverte',
         'version': '2025-11-03',
         'champs': ['code', 'nom', 'groupe', 'kcal', 'proteines', 'lipides', 'glucides', 'fibres', 'poidsUnitaireG', 'libelleUnite'],
         'aliments': aliments,
+        'sousGroupes': sous_groupes,
     }
     with open(cible, 'w', encoding='utf-8') as f:
         json.dump(sortie, f, ensure_ascii=False, separators=(',', ':'))

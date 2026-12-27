@@ -11,7 +11,6 @@ import { Plan } from './ui/plan';
 import { Poids } from './ui/poids';
 import { CLE_DERNIERE_SAUVEGARDE } from './ui/sauvegarde';
 import { ajouterJours, jourLocal, lundiDe, type Jour } from './core/dates';
-import { lirePlan } from './ui/donnees';
 import { exporterResultats, SemaineProposee, semaineSuivantePreparee } from './ui/semaine';
 
 type Onglet = 'aujourdhui' | 'journal' | 'poids' | 'plan' | 'plus';
@@ -25,13 +24,14 @@ const ONGLETS: { id: Onglet; libelle: string; ico: string }[] = [
 ];
 
 export function App() {
-  const etat = useLive(async () => ({ profil: await depot.lireProfil(), plan: !!(await lirePlan()), preparee: await semaineSuivantePreparee() }), []);
+  const etat = useLive(async () => ({ profil: await depot.lireProfil(), preparee: await semaineSuivantePreparee() }), []);
   const [onglet, setOnglet] = useState<Onglet>('aujourdhui');
   const [preparer, setPreparer] = useState<Jour | null>(null);
   useEffect(() => {
     // Recalage toutes les 3 semaines : vérifié à l'ouverture, sans rien modifier sans accord.
     verifierRecalage(jourLocal()).catch((e) => console.error(e));
   }, []);
+  const [lundiCourses, setLundiCourses] = useState<Jour | undefined>();
   const [pagePlus, setPagePlus] = useState<PagePlus>('menu');
   if (!etat) return null;
   if (!etat.profil) return <Accueil />;
@@ -49,20 +49,19 @@ export function App() {
     <>
       {onglet === 'aujourdhui' && (
         <Aujourdhui
-          ouvrirJournal={() => aller('journal')}
           ouvrirPoids={() => aller('poids')}
           rappelSauvegarde={dimanche}
           ouvrirSauvegarde={() => aller('plus', 'sauvegarde')}
-          rappelSemaine={estDimanche && etat.plan && !etat.preparee}
+          rappelSemaine={estDimanche && !etat.preparee}
           preparerSemaine={() => setPreparer(lundiSuivant)}
           carteRecalage={<CarteRecalage />}
         />
       )}
       {onglet === 'journal' && <Journal />}
       {onglet === 'poids' && <Poids />}
-      {onglet === 'plan' && <Plan preparer={setPreparer} exporter={exporterResultats} />}
+      {onglet === 'plan' && <Plan proposer={setPreparer} courses={(l) => { setLundiCourses(l); aller('plus', 'courses'); }} exporter={exporterResultats} />}
       {preparer && <SemaineProposee lundi={preparer} fermer={() => setPreparer(null)} />}
-      {onglet === 'plus' && <Plus key={pagePlus} page={pagePlus} />}
+      {onglet === 'plus' && <Plus key={pagePlus} page={pagePlus} lundi={lundiCourses} />}
       <nav class="onglets">
         {ONGLETS.map((o) => (
           <button class={onglet === o.id ? 'actif' : ''} onClick={() => aller(o.id)}>

@@ -1,5 +1,7 @@
 import type { TypeUnite } from '../core/aliments';
+import type { Categorie } from '../core/categories';
 import type { Jour, Periode } from '../core/dates';
+import type { Palier } from '../core/paliers';
 import type { StatutSeance } from '../core/journee';
 import type { ObjectifPoids } from '../core/objectif';
 import type { Coefficients } from '../core/reglages';
@@ -51,6 +53,13 @@ export interface AlimentPerso extends Enregistrement {
   poidsUnitaireG?: number;
   libelleUnite?: string;
   favori?: boolean;
+  // Champs V3, tous facultatifs.
+  /** Rôle dans un repas, si le classement automatique ne convient pas. */
+  categorie?: Categorie;
+  /** Mois de saison (1 à 12) ; liste vide = toute l'année. */
+  mois?: number[];
+  /** Code-barres du produit scanné. */
+  codeBarre?: string;
 }
 
 export interface LignePlat {
@@ -72,6 +81,13 @@ export interface Plat extends Enregistrement {
   nom: string;
   lignes: LignePlat[];
   repasHabituel?: Repas;
+  /**
+   * V3. « plat » : recette cuisinée (vinaigrette, bœuf bourguignon), comptée comme un aliment aux valeurs pour 100 g.
+   * « menu » : aliments mangés ensemble, affichés un par un. Absent (V1, V2) : déduit, voir `estMenu`.
+   */
+  nature?: 'plat' | 'menu';
+  /** V3 : poids du plat fini, après cuisson ; absent = somme des ingrédients. */
+  poidsFiniG?: number;
 }
 
 export interface EntreeRepas extends Enregistrement {
@@ -84,6 +100,10 @@ export interface EntreeRepas extends Enregistrement {
   origine: 'prevu' | 'modifie' | 'ajoute';
   /** V2 : `false` = repas prévu, affiché en grisé et non compté. Absent (entrées V1) = confirmé. */
   confirme?: boolean;
+  /** V3 : quand la ligne a été notée comme mangée, pour décompter le frigo. */
+  confirmeLe?: string;
+  /** V3 : proposition de menu d'où vient la ligne. */
+  propositionId?: string;
 }
 
 export interface Seance extends Enregistrement {
@@ -103,6 +123,12 @@ export interface Seance extends Enregistrement {
   fixe?: boolean;
   ressentiPrevu?: number;
   pctFtp?: number;
+  /** V3 : paliers du home trainer. */
+  paliers?: Palier[];
+  /** V3 : séance du plan importé dont vient celle-ci (`clePlan`). */
+  planCle?: string;
+  /** V3 : modifiée, déplacée ou supprimée à la main ; une nouvelle proposition n'y touche pas. */
+  modifieMain?: boolean;
   /** Raison de la valeur proposée (génération de la semaine). */
   raison?: string;
   /** Lundi de la semaine générée à laquelle la séance appartient. */
@@ -174,6 +200,43 @@ export interface NiveauEnr extends Enregistrement {
   valeurs: ValeursSeance;
 }
 
+// ---- V3 ------------------------------------------------------------------------------------
+
+/** Ingrédient disponible au frigo ou au placard (id = identifiant de l'aliment). */
+export interface FrigoEnr extends Enregistrement {
+  /** Quantité au moment du comptage ; absente = « j'en ai », sans préciser. */
+  quantite?: number;
+  type: TypeUnite;
+  /** Moment du comptage : ce qui est mangé ensuite est déduit. */
+  compteLe: string;
+}
+
+/** Menu proposé pour un repas : sert au score et à la part de repas mangés tels que proposés. */
+export interface MenuProposeEnr extends Enregistrement {
+  jour: Jour;
+  repas: Repas;
+  cle: string;
+  nom: string;
+  lignes: { alimentId: string; grammes: number }[];
+  raisons?: string[];
+  refuse?: boolean;
+  annule?: boolean;
+}
+
+/** Choix sur un menu de la bibliothèque (id = clé du menu). */
+export interface PreferenceMenuEnr extends Enregistrement {
+  ecarte: boolean;
+  le: Jour;
+}
+
+/** Article coché sur la liste de courses (id = « lundi|aliment »). */
+export interface CourseEnr extends Enregistrement {
+  semaine: Jour;
+  alimentId: string;
+  coche: boolean;
+}
+
 export const TABLES_V1 = ['profil', 'reglages', 'aliments', 'plats', 'entrees', 'seances', 'pesees'] as const;
-export const TABLES = [...TABLES_V1, 'bilans', 'plan', 'semaines', 'recalages', 'objectifsSportifs', 'niveaux'] as const;
+export const TABLES_V2 = [...TABLES_V1, 'bilans', 'plan', 'semaines', 'recalages', 'objectifsSportifs', 'niveaux'] as const;
+export const TABLES = [...TABLES_V2, 'frigo', 'menusProposes', 'preferencesMenus', 'courses'] as const;
 export type NomTable = (typeof TABLES)[number];

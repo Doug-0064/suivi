@@ -1,9 +1,10 @@
 import { normaliser } from '../core/aliments';
 import { lundiDe, type Jour } from '../core/dates';
-import { NOUVEL_ALIMENT, type AlimentConnu, type PlanLu } from '../core/import-plan';
+import { NOUVEAU_PLAT, NOUVEL_ALIMENT, type AlimentConnu, type PlanLu } from '../core/import-plan';
 import type { MenuType } from '../core/plan';
 import type { Base } from './db';
-import { horodater, maintenant } from './db';
+import { idAlimentPlat } from './catalogue';
+import { horodater, maintenant, nouvelId } from './db';
 import { enregistrerAliments } from './depot';
 import type { PlanEnr, Plat, Reglages } from './modele';
 
@@ -15,8 +16,8 @@ export async function lirePlanEnr(base: Base): Promise<PlanEnr | undefined> {
 }
 
 /** Aliments connus pour résoudre les noms du fichier : catalogue fusionné (Ciqual + application). */
-export function alimentsConnus(cat: Map<string, { id: string; nom: string; source: AlimentConnu['source']; poidsUnitaireG?: number }>): AlimentConnu[] {
-  return [...cat.values()].map((a) => ({ id: a.id, nom: a.nom, source: a.source, poidsUnitaireG: a.poidsUnitaireG }));
+export function alimentsConnus(cat: Map<string, { id: string; nom: string; source: AlimentConnu['source']; poidsUnitaireG?: number; masque?: boolean }>): AlimentConnu[] {
+  return [...cat.values()].filter((a) => !a.masque).map((a) => ({ id: a.id, nom: a.nom, source: a.source, poidsUnitaireG: a.poidsUnitaireG }));
 }
 
 export interface BilanImportPlan {
@@ -42,15 +43,16 @@ export async function appliquerPlan(base: Base, lu: PlanLu, aujourdhui: Jour): P
       bilan.alimentsMisAJour = r.misAJour;
       lu.aliments.forEach((a, i) => idsAliments.set(NOUVEL_ALIMENT + normaliser(a.nom), r.ids[i]));
     }
-    const id = (x: string) => idsAliments.get(x) ?? x;
 
-    // 2. Plats, mis à jour par nom.
+    // 2. Plats, mis à jour par nom. Les identifiants sont fixés d'abord : un menu peut citer une recette du fichier.
     const existants = new Map((await base.plats.toArray()).filter((p) => !p.supprime).map((p) => [normaliser(p.nom), p]));
+    const idsPlats = new Map(lu.plats.map((p) => [normaliser(p.nom), existants.get(normaliser(p.nom))?.id ?? nouvelId()]));
+    const id = (x: string) => (x.startsWith(NOUVEAU_PLAT) ? idAlimentPlat(idsPlats.get(x.slice(NOUVEAU_PLAT.length))!) : (idsAliments.get(x) ?? x));
     for (const p of lu.plats) {
       const ancien = existants.get(normaliser(p.nom));
       if (ancien) bilan.platsMisAJour++;
       else bilan.platsAjoutes++;
-      const plat = horodater<Plat>({ ...ancien, nom: p.nom, repasHabituel: p.repas ?? ancien?.repasHabituel, lignes: p.lignes.map((l) => ({ ...l, alimentId: id(l.alimentId) })) });
+      const plat = horodater<Plat>({ ...ancien, id: idsPlats.get(normaliser(p.nom)), nom: p.nom, nature: p.nature ?? ancien?.nature, repasHabituel: p.repas ?? ancien?.repasHabituel, lignes: p.lignes.map((l) => ({ ...l, alimentId: id(l.alimentId) })) });
       await base.plats.put(plat);
       existants.set(normaliser(p.nom), plat);
     }
@@ -81,8 +83,11 @@ export async function appliquerPlan(base: Base, lu: PlanLu, aujourdhui: Jour): P
     // 5. Nouveau calendrier : les séances futures encore prévues sont retirées, et les semaines à venir sont à repréparer.
     if (lu.presents.has('Seances')) {
       const t = maintenant();
-      const futures = (await base.seances.where('jour').above(aujourdhui).toArray()).filter((s) => !s.supprime && s.statut === 'prevue' && s.semaine);
+      const futures = (await base.seances.where('jour').above(aujourdhui).toArray()).filter((s) => !s.supprime && s.statut === 'prevue' && (s.semaine || s.planCle));
       await base.seances.bulkPut(futures.map((s) => ({ ...s, supprime: true, modifieLe: t })));
+      // Les séances de l'ancien plan ne masquent pas celles du nouveau.
+      const liees = (await base.seances.where('jour').above(aujourdhui).toArray()).filter((s) => s.planCle && s.supprime);
+      await base.seances.bulkPut(liees.map((s) => ({ ...s, planCle: undefined, modifieLe: t })));
       bilan.seancesRetirees = futures.length;
       const semaines = (await base.semaines.where('debut').aboveOrEqual(lundiDe(aujourdhui)).toArray()).filter((s) => !s.supprime);
       await base.semaines.bulkPut(semaines.map((s) => ({ ...s, supprime: true, modifieLe: t })));

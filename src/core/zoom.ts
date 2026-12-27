@@ -30,6 +30,14 @@ export function decaler(f: Fenetre, sens: -1 | 1, debut: Jour, fin: Jour): Fenet
   return fenetreAutour(debut, fin, centre, jours);
 }
 
+/** Fenêtre glissée au doigt : même largeur, décalée de `jours`, sans sortir de la période. */
+export function glisser(f: Fenetre, jours: number, debut: Jour, fin: Jour): Fenetre {
+  const min = ecartJours(f.de, debut);
+  const max = ecartJours(f.a, fin);
+  const d = Math.max(min, Math.min(max, Math.round(jours)));
+  return { de: ajouterJours(f.de, d), a: ajouterJours(f.a, d) };
+}
+
 /** Valeur d'une courbe (jours croissants) à une date, par interpolation linéaire ; undefined hors de la courbe. */
 export function valeurA(courbe: { jour: Jour; v: number }[], j: Jour): number | undefined {
   for (let i = 0; i < courbe.length; i++) {
