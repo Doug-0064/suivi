@@ -82,7 +82,9 @@ button.icone { padding: 8px 12px; min-width: 44px; min-height: 44px; }
 .grille3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .actions { margin-bottom: 12px; }
 .actions button { padding: 10px 6px; font-size: .92rem; line-height: 1.25; }
-.navigation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.navigation { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* La date et les flèches restent en haut quand on fait défiler la journée. */
+.navigation { position: sticky; top: 0; z-index: 4; background: var(--fond); margin: -12px -12px 6px; padding: 10px 12px; }
 .navigation h1 { margin: 0; text-align: center; flex: 1; }
 button.fleche { flex: none; width: 60px; height: 60px; padding: 0 0 6px; font-size: 2.4rem; line-height: 1; background: var(--accent-doux); color: var(--accent); }
 .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }

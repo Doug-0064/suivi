@@ -24,6 +24,7 @@ export function Journal() {
   const aller = (j: Jour) => {
     setJour(j);
     setModifier(false);
+    window.scrollTo(0, 0);
   };
   const b = d?.jour === jour ? d.bilan : undefined;
   return (
