@@ -22,7 +22,7 @@ export function Scan(props: { choisir: (alimentId: string) => void | Promise<voi
   async function traiter(c: string) {
     setCode(c);
     setMessage('');
-    const connu = [...(await depot.catalogue()).values()].find((a) => a.codeBarre === c);
+    const connu = [...(await depot.catalogue()).values()].find((a) => a.codeBarre === c && !a.masque);
     if (connu) return props.choisir(connu.id);
     setEtat('recherche');
     try {

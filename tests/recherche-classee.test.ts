@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { normaliser } from '../src/core/aliments';
-import { mesIngredients, rechercher, rechercherClasse, type Aliment } from '../src/data/catalogue';
-import { ajouterEntree, db, usages } from '../src/data/depot';
+import { listesAliments } from '../src/ui/aliments';
+import { estPlusUtilise, mesIngredients, rechercher, rechercherClasse, type Aliment } from '../src/data/catalogue';
+import { ajouterEntree, db, usages, usagesRecents } from '../src/data/depot';
 
 // Aliments fictifs.
 const al = (id: string, nom: string, source: Aliment['source'] = 'ciqual', favori = false): Aliment =>
@@ -14,13 +15,13 @@ const perso = al('manuel:a', 'Pâtes complètes (import)', 'manuel');
 const perso2 = al('manuel:b', 'Riz basmati (import)', 'manuel');
 const cat = [anses1, anses2, anses3, perso, perso2];
 
-describe('Recherche : plus utilisés, puis mes ingrédients, puis Anses', () => {
-  it('classe les trois groupes dans cet ordre', () => {
-    const u = new Map([['ciqual:3', 5], ['ciqual:2', 1]]);
-    const r = rechercherClasse(cat, 'pates', u);
+describe('Recherche : plus utilisés, déjà utilisés, mes aliments, puis Anses', () => {
+  it('classe les groupes dans cet ordre', () => {
+    const u = new Map([['ciqual:3', 9], ['ciqual:2', 20]]);
+    const r = rechercherClasse(cat, 'pates', u, 50, new Map([['ciqual:3', 6], ['ciqual:2', 5]]));
     expect(r.map((x) => [x.aliment.id, x.rang])).toEqual([
       ['ciqual:3', 'utilise'],
-      ['ciqual:2', 'utilise'],
+      ['ciqual:2', 'connu'],
       ['manuel:a', 'mes-ingredients'],
       ['ciqual:1', 'anses'],
     ]);
@@ -50,6 +51,21 @@ describe('Nombre d’utilisations et mes ingrédients', () => {
     expect(u.get('ciqual:1')).toBe(2);
     expect(u.has('ciqual:2')).toBe(false);
     expect(u.has('ciqual:3')).toBe(false);
+  });
+  it('« les plus utilisés » : plus de 5 fois sur les 30 derniers jours glissants', async () => {
+    await db.entrees.clear();
+    const noter = (jour: string, alimentId: string) => ajouterEntree({ jour, repas: 'dejeuner', alimentId, quantite: 100, type: 'g', origine: 'ajoute' });
+    // Aujourd'hui = 31 mars : la période va du 2 au 31 mars.
+    for (let i = 0; i < 6; i++) await noter('2026-03-02', 'ciqual:1');
+    for (let i = 0; i < 5; i++) await noter('2026-03-20', 'ciqual:2');
+    for (let i = 0; i < 6; i++) await noter(i ? '2026-03-31' : '2026-03-01', 'ciqual:3');
+    const r = await usagesRecents('2026-03-31');
+    expect(['ciqual:1', 'ciqual:2', 'ciqual:3'].map((id) => estPlusUtilise(id, r))).toEqual([true, false, false]);
+    expect(estPlusUtilise('ciqual:1', await usagesRecents('2026-04-01'))).toBe(false);
+    const l = listesAliments(new Map(cat.map((a) => [a.id, a])), r, 'pates');
+    expect(l.utilises.map((a) => a.id)).toEqual(['ciqual:1']);
+    expect(l.miens.map((a) => a.id)).toEqual(['manuel:a']);
+    expect(l.anses).toHaveLength(3);
   });
   it('mes ingrédients = ajoutés ou importés, favoris, et aliments déjà utilisés ou dans un plat', () => {
     const fav = al('ciqual:9', 'Yaourt nature', 'ciqual', true);

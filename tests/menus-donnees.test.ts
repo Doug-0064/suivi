@@ -136,6 +136,37 @@ describe('Plats, frigo et séances', () => {
     expect(rechercher(cat.values(), 'sauce reduite')[0].id).toBe('plat:b');
   });
 
+  it('supprimer un aliment ne change ni les journées, ni les plats, ni les menus ; il n’est plus proposé', async () => {
+    const saisi = { nom: 'Escalope fictive', kcal: 180, proteines: 25, lipides: 6, glucides: 5 };
+    const { ids: [id] } = await depot.enregistrerAliments([saisi]);
+    await mettreAuFrigo(id, 300);
+    await db.plats.bulkPut([
+      horodater<Plat>({ id: 'r', nom: 'Recette fictive', nature: 'plat', lignes: [{ alimentId: id, quantite: 200, type: 'g' }] }),
+      horodater<Plat>({ id: 'n', nom: 'Menu fictif', nature: 'menu', repasHabituel: 'diner', lignes: [{ alimentId: id, quantite: 150, type: 'g' }, { alimentId: 'ciqual:20071', quantite: 200, type: 'g' }] }),
+    ]);
+    await depot.ajouterEntree({ jour: LUNDI, repas: 'dejeuner', alimentId: id, quantite: 150, type: 'g', origine: 'ajoute' });
+    await depot.ajouterEntree({ jour: LUNDI, repas: 'diner', platId: 'n', quantite: 1, type: 'u', origine: 'ajoute' });
+    const avant = await donneesDuJour(LUNDI, LUNDI);
+    const annuler = await depot.supprimerAliment(id);
+    const apres = await donneesDuJour(LUNDI, LUNDI);
+    expect(apres.lignes).toEqual(avant.lignes);
+    expect(apres.bilan!.consomme).toEqual(avant.bilan!.consomme);
+    const cat = await depot.catalogue();
+    expect(cat.get('plat:r')!.kcal).toBeCloseTo(180);
+    expect(rechercher(cat.values(), 'escalope fictive')).toEqual([]);
+    const x = await contexteMenus();
+    expect(x.frigo.has(id)).toBe(false);
+    expect(bibliotheque(x).some((m) => m.nom === 'Menu fictif')).toBe(true);
+    expect(proposerMenus(x, { jours: SEMAINE.slice(1) }).flatMap((j) => j.repas.flatMap((r) => r.lignes)).some((l) => l.alimentId === id)).toBe(false);
+    await annuler();
+    expect(rechercher((await depot.catalogue()).values(), 'escalope fictive')).toHaveLength(1);
+    expect((await contexteMenus()).frigo.get(id)).toBe(300);
+    // Supprimé puis réimporté : un nouvel aliment, sans toucher à l'ancien.
+    await depot.supprimerAliment(id);
+    expect(await depot.enregistrerAliments([{ ...saisi, kcal: 90 }])).toMatchObject({ ajoutes: 1 });
+    expect((await donneesDuJour(LUNDI, LUNDI)).bilan!.consomme).toEqual(avant.bilan!.consomme);
+  });
+
   it('un plat est un seul aliment dans la journée, un menu est détaillé', async () => {
     await db.plats.bulkPut([MENUS[0], horodater<Plat>({ id: 's', nom: 'Sauce fictive', nature: 'plat', lignes: MENUS[0].lignes })]);
     const base = { jour: LUNDI, repas: 'dejeuner' as const, type: 'u' as const, origine: 'ajoute' as const, quantite: 1 };

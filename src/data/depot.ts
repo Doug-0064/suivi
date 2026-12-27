@@ -1,8 +1,8 @@
 import { apportPour, additionner, kcalCalculees, MACROS_ZERO, normaliser, type TypeUnite } from '../core/aliments';
-import type { Jour } from '../core/dates';
+import { ajouterJours, jourLocal, type Jour } from '../core/dates';
 import type { Macros } from '../core/objectif';
 import { COEFFICIENTS_DEFAUT, type Coefficients } from '../core/reglages';
-import { ajouterPlats, estMenu, fusionnerCatalogue, idAlimentPlat, lireCiqual, type Aliment, type FichierCiqual } from './catalogue';
+import { ajouterPlats, estMenu, fusionnerCatalogue, idAlimentPlat, JOURS_RECENTS, lireCiqual, type Aliment, type FichierCiqual } from './catalogue';
 import { Base, horodater, maintenant } from './db';
 import type { AlimentPerso, BilanJourEnr, EntreeRepas, Enregistrement, NiveauEnr, ObjectifSportifEnr, PeseeEnr, PlanEnr, Plat, Profil, Reglages, Seance } from './modele';
 
@@ -257,22 +257,45 @@ export async function confirmerRepas(jour: Jour, repas: EntreeRepas['repas']) {
 
 /**
  * Nombre d'utilisations de chaque aliment dans les repas confirmés. Un menu compte pour chacun de ses aliments,
- * une recette pour elle-même (« plat:<id> »).
+ * une recette pour elle-même (« plat:<id> »). Bornes facultatives, comprises.
  */
-export async function usages(): Promise<Map<string, number>> {
+export async function usages(du?: Jour, au?: Jour): Promise<Map<string, number>> {
   const [entrees, recettes, plan] = await Promise.all([db.entrees.toArray(), db.plats.toArray(), db.plan.get('plan')]);
   const parId = new Map(recettes.map((p) => [p.id, p]));
   const types = idsMenusType(plan);
   const m = new Map<string, number>();
   const ajouter = (id: string) => m.set(id, (m.get(id) ?? 0) + 1);
   for (const e of entrees) {
-    if (e.supprime || e.confirme === false) continue;
+    if (e.supprime || e.confirme === false || (du && e.jour < du) || (au && e.jour > au)) continue;
     if (e.alimentId) ajouter(e.alimentId);
     const p = e.platId ? parId.get(e.platId) : undefined;
     if (p && estMenu(p, types)) p.lignes.forEach((l) => ajouter(l.alimentId));
     else if (p) ajouter(idAlimentPlat(p.id));
   }
   return m;
+}
+
+/** Utilisations sur les 30 derniers jours glissants, aujourd'hui compris. */
+export const usagesRecents = (aujourdhui: Jour = jourLocal()) => usages(ajouterJours(aujourdhui, 1 - JOURS_RECENTS), aujourdhui);
+
+/**
+ * Supprime un aliment ajouté : il n'est plus proposé et quitte le frigo. Ses valeurs restent dans la base,
+ * pour que les journées passées, les plats et les menus qui l'utilisent ne changent pas.
+ * Renvoie de quoi annuler.
+ */
+export async function supprimerAliment(id: string): Promise<() => Promise<void>> {
+  return db.transaction('rw', db.aliments, db.frigo, async () => {
+    const [a, f] = await Promise.all([db.aliments.get(id), db.frigo.get(id)]);
+    if (!a || a.supprime || a.source === 'ciqual') return async () => {};
+    const t = maintenant();
+    await db.aliments.put({ ...a, supprime: true, modifieLe: t });
+    const auFrigo = f && !f.supprime ? f : undefined;
+    if (auFrigo) await db.frigo.put({ ...auFrigo, supprime: true, modifieLe: t });
+    return async () => {
+      await db.aliments.put({ ...a, modifieLe: maintenant() });
+      if (auFrigo) await db.frigo.put({ ...auFrigo, modifieLe: maintenant() });
+    };
+  });
 }
 
 /** Aliment créé à partir d'un code-barres (Open Food Facts). */

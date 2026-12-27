@@ -80,6 +80,8 @@ button.icone { padding: 8px 12px; min-width: 44px; min-height: 44px; }
 .carte.liste { padding: 4px 14px; margin-bottom: 12px; }
 .titre-page { margin-bottom: 12px; }
 .grille3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.categories { margin-bottom: 12px; gap: 8px; }
+.categories button { padding: 10px 8px; font-size: .95rem; }
 .actions { margin-bottom: 12px; }
 .actions button { padding: 10px 6px; font-size: .92rem; line-height: 1.25; }
 .navigation { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -115,6 +117,5 @@ label.case > span.droite { color: var(--doux); font-size: .9rem; }
 input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--accent); }
 .barre-texte { text-decoration: line-through; opacity: .6; }
 input.petit { width: 84px; min-height: 42px; flex: none; }
-.groupes > section { background: var(--carte); border: 1px solid var(--ligne); border-radius: 14px; padding: 6px 14px 10px; margin: 12px 0; }
 .scan { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: #000; }
 .etape { font-weight: 600; color: var(--accent); margin: 0 0 8px; }

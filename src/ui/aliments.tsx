@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'preact/hooks';
-import { kcalCalculees } from '../core/aliments';
+import { kcalCalculees, normaliser } from '../core/aliments';
 import { categorieDe, CATEGORIES, LIBELLES_CATEGORIE, type Categorie } from '../core/categories';
 import { moisDeSaison } from '../core/saisons';
 import { lignesExportAliments, lireAliments, ONGLET_ALIMENTS } from '../core/import-aliments';
 import type { ErreurLigne } from '../core/tableur';
 import { ecrireClasseur, feuillesModele, lireClasseur, telecharger } from '../data/excel';
-import { CITATION_CIQUAL, LIBELLES_RANG, type Aliment } from '../data/catalogue';
-import { ListeClassee, resultatsClasses } from './selecteur';
+import { CITATION_CIQUAL, estPlusUtilise, JOURS_RECENTS, SEUIL_PLUS_UTILISE, type Aliment } from '../data/catalogue';
 import * as depot from '../data/depot';
 import { Bascule, Champ, Feuille } from './commun';
 import { nombre } from './format';
@@ -15,13 +14,23 @@ import { Scan } from './scan';
 
 const NOMS = { kcal: 'Énergie (kcal)', proteines: 'Protéines (g)', lipides: 'Lipides (g)', glucides: 'Glucides nets (g)', fibres: 'Fibres (g)' } as const;
 
-/** Scanner, créer ou importer : en haut de la liste, et sur la page « Ajout aliment ». */
-function ActionsAjout(props: { ajoute: (id: string) => void }) {
+/** Page « Ajout aliment » : créer, scanner ou importer, puis la liste des aliments ajoutés, supprimables un par un. */
+export function AjoutAliment() {
   const [action, setAction] = useState<'scan' | 'nouveau' | 'import' | null>(null);
+  const [fiche, setFiche] = useState<string | null>(null);
+  const [texte, setTexte] = useState('');
+  const [aSupprimer, setASupprimer] = useState<string | null>(null);
+  const [annuler, setAnnuler] = useState<{ nom: string; faire: () => Promise<void> } | null>(null);
+  const d = useLive(async () => {
+    const [cat, miens] = await Promise.all([depot.catalogue(), depot.alimentsManuels()]);
+    return { cat, miens: miens.sort((a, b) => b.creeLe.localeCompare(a.creeLe) || a.nom!.localeCompare(b.nom!, 'fr')) };
+  }, []);
   const fini = (id?: string) => {
     setAction(null);
-    if (id) props.ajoute(id);
+    if (id) setFiche(id);
   };
+  const mots = normaliser(texte).split(/\s+/).filter(Boolean);
+  const visibles = (d?.miens ?? []).filter((a) => mots.every((m) => normaliser(a.nom ?? '').includes(m)));
   return (
     <>
       <div class="grille3 actions">
@@ -29,60 +38,114 @@ function ActionsAjout(props: { ajoute: (id: string) => void }) {
         <button onClick={() => setAction('scan')}>Scanner un produit</button>
         <button class="second" onClick={() => setAction('import')}>Import / export Excel</button>
       </div>
+      {annuler && (
+        <div class="alerte entre">
+          <span>« {annuler.nom} » est supprimé.</span>
+          <button class="discret" onClick={async () => { await annuler.faire(); setAnnuler(null); }}>Annuler</button>
+        </div>
+      )}
+      <div class="carte">
+        <h2>Mes aliments ajoutés{d?.miens.length ? ` (${d.miens.length})` : ''}</h2>
+        {(d?.miens.length ?? 0) > 10 && <input type="search" placeholder="Chercher dans mes aliments" value={texte} onInput={(e) => setTexte((e.target as HTMLInputElement).value)} />}
+        <ul class="liste">
+          {d && visibles.length === 0 && <li class="doux">{texte ? 'Aucun aliment trouvé.' : 'Aucun pour l’instant.'}</li>}
+          {visibles.map((a) => (
+            <li key={a.id}>
+              <div class="ligne">
+                <button class="choix etire" onClick={() => setFiche(a.id)}>{a.nom}</button>
+                <button class="danger icone" aria-label={`Supprimer ${a.nom}`} onClick={() => setASupprimer(aSupprimer === a.id ? null : a.id)}>✕</button>
+              </div>
+              {aSupprimer === a.id && (
+                <div class="alerte">
+                  <p style={{ marginTop: 0 }}>Supprimer « {a.nom} » ? Il ne sera plus proposé. Les journées, les plats et les menus qui l’utilisent ne changent pas.</p>
+                  <div class="grille2">
+                    <button class="second" onClick={() => setASupprimer(null)}>Non</button>
+                    <button class="danger" onClick={async () => { const faire = await depot.supprimerAliment(a.id); setASupprimer(null); setAnnuler({ nom: a.nom!, faire }); }}>Supprimer</button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
       {action === 'nouveau' && <FormulaireAliment titre="Nouvel aliment" fermer={fini} />}
       {action === 'scan' && <Scan choisir={fini} fermer={() => fini()} />}
       {action === 'import' && <ImportAliments fermer={() => fini()} />}
-    </>
-  );
-}
-
-/** Page « Ajout aliment » : les trois façons d'ajouter, et les derniers ajouts. */
-export function AjoutAliment() {
-  const [fiche, setFiche] = useState<string | null>(null);
-  const d = useLive(async () => {
-    const [cat, miens] = await Promise.all([depot.catalogue(), depot.alimentsManuels()]);
-    return { cat, miens: miens.sort((a, b) => b.creeLe.localeCompare(a.creeLe)) };
-  }, []);
-  return (
-    <>
-      <ActionsAjout ajoute={setFiche} />
-      <div class="carte">
-        <h2>Derniers aliments ajoutés</h2>
-        <ul class="liste">
-          {d?.miens.length === 0 && <li class="doux">Aucun pour l’instant.</li>}
-          {d?.miens.slice(0, 15).map((a) => <li key={a.id}><button class="choix" onClick={() => setFiche(a.id)}>{a.nom}</button></li>)}
-        </ul>
-      </div>
       {fiche && d?.cat.get(fiche) && <Fiche key={fiche} a={d.cat.get(fiche)!} fermer={() => setFiche(null)} />}
     </>
   );
 }
 
+type Vue = 'utilises' | 'miens' | 'plats' | 'anses';
+const VUES: { id: Vue; libelle: string; vide: string }[] = [
+  { id: 'utilises', libelle: 'Les plus utilisés', vide: `Aucun aliment utilisé plus de ${SEUIL_PLUS_UTILISE} fois sur les ${JOURS_RECENTS} derniers jours.` },
+  { id: 'miens', libelle: 'Mes aliments', vide: 'Aucun aliment ajouté. Cela se fait dans Plus › Ajout aliment.' },
+  { id: 'plats', libelle: 'Mes plats', vide: 'Aucun plat. Cela se fait dans Plus › Plats.' },
+  { id: 'anses', libelle: 'Anses', vide: 'Aucun aliment.' },
+];
+const PAR_PAGE = 60;
+
+/** Consultation des aliments par catégorie. La recherche indique aussi ce que contiennent les autres catégories. */
 export function Aliments() {
+  const [vue, setVue] = useState<Vue>('utilises');
   const [texte, setTexte] = useState('');
+  const [max, setMax] = useState(PAR_PAGE);
   const [fiche, setFiche] = useState<string | null>(null);
-  const cat = useLive(() => depot.catalogue(), []);
-  const usages = useLive(() => depot.usages(), []);
-  const res = useMemo(() => (cat && usages ? resultatsClasses(cat, texte, usages) : []), [cat, usages, texte]);
-  const nbAnses = useMemo(() => (cat ? [...cat.values()].filter((a) => a.source === 'ciqual').length : 0), [cat]);
+  const d = useLive(async () => {
+    const [cat, recents] = await Promise.all([depot.catalogue(), depot.usagesRecents()]);
+    return { cat, recents };
+  }, []);
+  const listes = useMemo(() => (d ? listesAliments(d.cat, d.recents, texte) : undefined), [d, texte]);
+  if (!d || !listes) return null;
+  const liste = listes[vue];
+  const choisie = VUES.find((v) => v.id === vue)!;
+  const ailleurs = texte.trim() && !liste.length ? VUES.filter((v) => listes[v.id].length) : [];
+  const aller = (v: Vue) => {
+    setVue(v);
+    setMax(PAR_PAGE);
+  };
   return (
     <>
-      <ActionsAjout ajoute={setFiche} />
-      <input type="search" placeholder="Rechercher un aliment" value={texte} onInput={(e) => setTexte((e.target as HTMLInputElement).value)} />
-      <div class="groupes">
-        <ListeClassee resultats={res} usages={usages} choisir={(a) => setFiche(a.id)} />
-        {cat && !texte.trim() && (
-          <section>
-            <p class="doux groupe">{LIBELLES_RANG.anses}</p>
-            <p>{nbAnses.toLocaleString('fr-FR')} aliments. Tape un nom dans la recherche pour les afficher.</p>
-          </section>
-        )}
+      <div class="grille2 categories">
+        {VUES.map((v) => (
+          <button class={v.id === vue ? '' : 'second'} aria-pressed={v.id === vue} onClick={() => aller(v.id)}>{v.libelle} ({listes[v.id].length.toLocaleString('fr-FR')})</button>
+        ))}
       </div>
-      {cat && texte && res.length === 0 && <p class="doux">Aucun aliment trouvé.</p>}
-      <p class="doux">Source : {CITATION_CIQUAL}.</p>
-      {fiche && cat?.get(fiche) && <Fiche key={fiche} a={cat.get(fiche)!} fermer={() => setFiche(null)} />}
+      <input type="search" placeholder={`Rechercher dans « ${choisie.libelle} »`} value={texte} onInput={(e) => { setTexte((e.target as HTMLInputElement).value); setMax(PAR_PAGE); }} />
+      <ul class="liste carte" style={{ marginTop: '12px' }}>
+        {liste.length === 0 && (
+          <li class="doux">
+            {texte.trim() ? 'Aucun aliment trouvé dans cette catégorie.' : choisie.vide}
+            {ailleurs.map((v) => <><br /><button class="discret" onClick={() => aller(v.id)}>Voir dans « {v.libelle} » ({listes[v.id].length})</button></>)}
+          </li>
+        )}
+        {liste.slice(0, max).map((a) => (
+          <li key={a.id}>
+            <button class="choix entre" onClick={() => setFiche(a.id)}>
+              <span class="etire">{a.favori ? '★ ' : ''}{a.source === 'plat' ? '🍲 ' : ''}{a.nom}<br />
+                <span class="doux">{a.kcal !== null ? `${Math.round(a.kcal)} kcal / 100 g` : 'kcal inconnues'}{vue === 'utilises' ? ` · ${d.recents.get(a.id)} fois en ${JOURS_RECENTS} jours` : ''}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {liste.length > max && <button class="second large" onClick={() => setMax(max + PAR_PAGE)}>Afficher la suite ({(liste.length - max).toLocaleString('fr-FR')})</button>}
+      {vue === 'anses' && <p class="doux">Source : {CITATION_CIQUAL}.</p>}
+      {fiche && d.cat.get(fiche) && <Fiche key={fiche} a={d.cat.get(fiche)!} fermer={() => setFiche(null)} />}
     </>
   );
+}
+
+/** Contenu de chaque catégorie. Un de mes aliments très utilisé figure dans les deux. */
+export function listesAliments(cat: Map<string, Aliment>, recents: Map<string, number>, texte: string): Record<Vue, Aliment[]> {
+  const mots = normaliser(texte).split(/\s+/).filter(Boolean);
+  const l = [...cat.values()].filter((a) => !a.masque && mots.every((m) => a.nomNorm.includes(m))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  return {
+    utilises: l.filter((a) => estPlusUtilise(a.id, recents)).sort((a, b) => recents.get(b.id)! - recents.get(a.id)!),
+    miens: l.filter((a) => a.source === 'manuel' || a.source === 'codebarre'),
+    plats: l.filter((a) => a.source === 'plat'),
+    anses: l.filter((a) => a.source === 'ciqual'),
+  };
 }
 
 const MOIS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
