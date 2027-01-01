@@ -222,6 +222,13 @@ export function ingredientsHabituels(x: ContexteMenus): Ingredient[] {
   return res;
 }
 
+/** Protéines maigres (au moins 13 g pour 100 kcal) : celles de l'utilisateur, puis les aliments courants. */
+function maigres(x: ContexteMenus): Ingredient[] {
+  const base = ALIMENTS_DE_BASE.flatMap((id) => (x.cat.has(id) ? [{ aliment: x.cat.get(id)! }] : []));
+  const l = new Map([...ingredientsHabituels(x), ...base].map((i) => [i.aliment.id, i]));
+  return [...l.values()].filter(({ aliment: a }) => !x.cat.get(a.id)?.masque && ['viande', 'poisson', 'laitier'].includes(categorieDe(a)) && (a.proteines ?? 0) >= 6 && (a.proteines ?? 0) >= 0.13 * (a.kcal ?? Infinity));
+}
+
 // ---- Génération ------------------------------------------------------------------------------
 
 export interface DemandeMenus {
@@ -301,6 +308,7 @@ export function proposerMenus(x: ContexteMenus, d: DemandeMenus): JourGenere[] {
     viserGlucides: x.c.glucidesPalierG > 0 || !!x.plan?.blocs.some((b) => d.jours[0] <= b.fin && d.jours[0] >= b.debut),
     legumes: { min: x.c.legumesMinG, max: x.c.legumesMaxG },
     graine,
+    maigres: maigres(x).filter((i) => !d.seulementFrigo || auFrigo(i.aliment.id)),
   });
   const ajouterComplement = (j: JourGenere): JourGenere => {
     if (!avecDose.has(j.jour)) return j;

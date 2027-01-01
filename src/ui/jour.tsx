@@ -75,7 +75,7 @@ export function DetailSeance(props: { s: Seance; ftpW?: number }) {
           {s.paliers.map((p) => <li>{p.nom ? <strong>{p.nom} : </strong> : null}{decrirePalier(p, ftpW)}</li>)}
         </ol>
       )}
-      {(s.pctFtp || !!s.paliers?.length) && !ftpW && <div class="doux">Indique ta FTP dans Plus › Réglages pour voir les puissances et le coût.</div>}
+      {(s.pctFtp || !!s.paliers?.length) && !ftpW && <div class="doux">Indique ta FTP dans Plus › Réglages pour voir les puissances et avoir un coût précis.</div>}
       {s.objectif && <div class="doux">Objectif : {s.objectif}</div>}
       {s.detail && <div class="detail doux">{s.detail}</div>}
       {s.raison && <div class="doux">Pourquoi : {s.raison}</div>}

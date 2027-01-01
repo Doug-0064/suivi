@@ -16,6 +16,8 @@ export interface Variable {
   legume?: boolean;
   /** Peut rester à zéro (complément ajouté seulement s'il aide). */
   facultatif?: boolean;
+  /** Ligne du menu qui peut être retirée si l'objectif ne tient pas autrement. */
+  retirable?: boolean;
   /** Repas auquel appartient la ligne (indice dans `kcalGroupes`). */
   groupe?: number;
 }
@@ -30,6 +32,8 @@ export interface CibleSolveur {
   legumes?: { min: number; max: number };
   /** Calories visées par repas, pour ne pas tout mettre dans un seul. */
   kcalGroupes?: number[];
+  /** Calories et protéines d'abord ; glucides et répartition entre les repas ensuite. */
+  strict?: boolean;
 }
 
 export interface Solution {
@@ -75,27 +79,28 @@ export function resoudre(vars: Variable[], c: CibleSolveur): Solution {
   x.forEach((q, i) => appliquer(etat, i, q));
 
   const coutEtat = (e: Float64Array) => {
-    let s = 4 * carre((e[0] - c.kcal) / Math.max(20, 0.05 * c.kcal));
+    let s = (c.strict ? 16 : 4) * carre((e[0] - c.kcal) / Math.max(20, 0.05 * c.kcal));
     if (c.proteinesG !== undefined) {
       const d = e[1] - c.proteinesG;
       s += c.proteines === 'min' ? (d < 0 ? 4 * carre(d / 4) : 0.02 * carre(d / 10)) : 4 * carre(d / 5);
     }
-    if (c.glucidesG !== undefined) s += 2 * carre((e[3] - c.glucidesG) / 10);
+    if (c.glucidesG !== undefined) s += (c.strict ? 0.5 : 2) * carre((e[3] - c.glucidesG) / 10);
     if (c.lipidesG !== undefined) s += 0.2 * carre((e[2] - c.lipidesG) / 10);
     if (c.legumes) s += 3 * carre(Math.max(0, c.legumes.min - e[4], e[4] - c.legumes.max) / 50);
-    for (let k = 0; k < nbG; k++) s += 0.4 * carre((e[5 + k] - c.kcalGroupes![k]) / Math.max(40, 0.25 * c.kcalGroupes![k]));
+    for (let k = 0; k < nbG; k++) s += (c.strict ? 0.15 : 0.4) * carre((e[5 + k] - c.kcalGroupes![k]) / Math.max(40, 0.25 * c.kcalGroupes![k]));
     return s;
   };
   // Préférence légère pour la portion habituelle ; un complément a un petit coût fixe.
-  const coutLigne = (i: number, q: number) => (vars[i].facultatif ? (q > 0 ? 0.4 + 0.02 * carre((q - vars[i].usuel) / vars[i].usuel) : 0) : 0.1 * carre((q - vars[i].usuel) / vars[i].usuel));
+  const coutLigne = (i: number, q: number) => (vars[i].facultatif ? (q > 0 ? 0.4 + 0.02 * carre((q - vars[i].usuel) / vars[i].usuel) : 0) : q === 0 && vars[i].retirable ? 1 : 0.1 * carre((q - vars[i].usuel) / vars[i].usuel));
 
   /** Quantité suivante autorisée, ou undefined si on sort des bornes. */
   const bouger = (i: number, pas: number): number | undefined => {
     const v = vars[i];
     if (v.max < v.min) return undefined;
-    if (v.facultatif && x[i] === 0) return pas > 0 ? Math.min(v.max, v.min + (pas - 1) * v.pas) : undefined;
+    const retirable = v.facultatif || v.retirable;
+    if (retirable && x[i] === 0) return pas > 0 ? Math.min(v.max, v.min + (pas - 1) * v.pas) : undefined;
     const q = x[i] + pas * v.pas;
-    if (v.facultatif && q < v.min - 1e-9) return 0;
+    if (retirable && q < v.min - 1e-9) return 0;
     if (q < v.min - 1e-9 || q > v.max + 1e-9) return undefined;
     return q;
   };

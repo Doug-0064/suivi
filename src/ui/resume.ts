@@ -36,5 +36,5 @@ export function contexteSeance(profil: Profil | undefined, pesees: Pesee[], c: C
   const poids = tendanceAu(points, jour) ?? points[0]?.tendance;
   if (poids === undefined) return undefined;
   const ageAns = age(profil.naissance, jour);
-  return { poidsKg: poids, ageAns, depenseSansSport: depenseSansSport(metabolismeBase(poids, profil.tailleCm, ageAns), c) };
+  return { poidsKg: poids, ageAns, depenseSansSport: depenseSansSport(metabolismeBase(poids, profil.tailleCm, ageAns), c), ftpW: profil.ftpW };
 }

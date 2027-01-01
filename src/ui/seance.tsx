@@ -3,7 +3,7 @@ import type { Jour } from '../core/dates';
 import { valeursRetenues, type StatutSeance } from '../core/journee';
 import type { Coefficients } from '../core/reglages';
 import { decrirePalier, dureePaliers, pctMoyen, valeursPrevues, type Palier } from '../core/paliers';
-import { coutSeance, LIBELLES_SEANCE, type ContexteSeance, type TypeSeance, type ValeursSeance } from '../core/seances';
+import { coutSeance, LIBELLES_SEANCE, sansDuree, type ContexteSeance, type TypeSeance, type ValeursSeance } from '../core/seances';
 import type { Seance } from '../data/modele';
 import { garderSeance } from '../data/seances-plan';
 import { Champ, Feuille } from './commun';
@@ -136,7 +136,8 @@ export function FormulaireSeance(props: {
     delete valeurs.puissanceW;
   }
   const pourCout = prevoir ? valeursPrevues(valeurs, { paliers: paliersLus, pctFtp: s?.pctFtp }, props.ftpW) : valeurs;
-  const cout = props.ctx ? coutSeance(type, pourCout, props.ctx, props.c) : undefined;
+  const indices = { nom, objectif, dure, travail: s?.travail, ...(type === 'hometrainer' ? { pctFtp: s?.pctFtp, paliers: prevoir ? paliersLus : s?.paliers } : {}) };
+  const cout = props.ctx ? coutSeance(type, pourCout, props.ctx, props.c, indices) : undefined;
 
   async function enregistrer() {
     const statut: StatutSeance = props.mode === 'faite' ? 'faite' : (s?.statut ?? 'prevue');
@@ -145,7 +146,7 @@ export function FormulaireSeance(props: {
     const r = nombre(ressenti);
     const base = { jour, type, statut, prevu, reel, ressenti: r };
     const retenu = statut === 'faite' ? valeursRetenues(base) : pourCout;
-    const coutKcal = retenu && props.ctx ? coutSeance(type, retenu, props.ctx, props.c).kcal : undefined;
+    const coutKcal = retenu && props.ctx ? coutSeance(type, retenu, props.ctx, props.c, indices).kcal : undefined;
     const textes = prevoir || nouvelle ? { nom: nom.trim() || undefined, objectif: objectif.trim() || undefined, detail: detail.trim() || undefined } : {};
     const garde = type === 'hometrainer' ? { paliers: prevoir ? (paliersLus.length ? paliersLus : undefined) : s?.paliers } : { paliers: undefined, pctFtp: undefined };
     await garderSeance({ ...s, ...base, ...textes, ...garde, ...(props.avecIntensite ? { dure } : {}), coutKcal });
@@ -211,6 +212,8 @@ export function FormulaireSeance(props: {
       {cout && (
         <p>
           Coût estimé : <strong>{kcal(cout.kcal)}</strong>
+          {cout.estime && <span class="doux"> (valeur supposée : pour être précis, indique {cout.estime})</span>}
+          {sansDuree(type, pourCout, indices) && <span class="depasse"><br />Indique au moins la durée, sinon la séance compte 0 kcal.</span>}
           {cout.controle?.alerte && (
             <span class="depasse">
               <br />

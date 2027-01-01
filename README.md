@@ -21,6 +21,13 @@ Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-ch
   et whey facultative à la collation. Cela ne vaut que pour les semaines validées avec la 3.2 : l'historique ne change pas.
 - **Données conservées** : aucune table ni version de base modifiée, seulement des champs facultatifs.
 
+### 3.2.1
+
+- **Aucune activité ne compte zéro en silence** : sans puissance, vitesse ou parcours saisi, la dépense est estimée d'après la durée
+  (home trainer : FTP du profil, sinon 2 W/kg, et 75 % de la FTP pour un test ou une séance intense, 65 % sinon). Une valeur saisie reste prioritaire.
+- **Les menus proposés tiennent l'objectif** : si les portions habituelles ne suffisent pas, des lignes sortent du menu et une protéine maigre
+  peut y entrer ; si « Ajuster » n'y arrive pas avec les mêmes plats, les repas du jour sont refaits (`tests/objectifs-tenus.test.ts`).
+
 ## V3 en bref
 
 - **Aujourd'hui** : l'écran où l'on note. Menus détaillés aliment par aliment : quantité, « mangé » ou remplacement ligne par ligne.
