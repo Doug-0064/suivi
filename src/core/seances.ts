@@ -1,3 +1,5 @@
+import { dureePaliers, pctMoyen, type Palier } from './paliers';
+import type { TypeTravail } from './plan';
 import type { Coefficients } from './reglages';
 
 export type TypeSeance = 'rando' | 'velo' | 'ski' | 'renfo' | 'cardio' | 'hometrainer';
@@ -28,10 +30,23 @@ export interface ContexteSeance {
   poidsKg: number;
   ageAns: number;
   depenseSansSport: number;
+  ftpW?: number;
+}
+
+/** Ce que l'on sait de l'intensité d'une séance, pour estimer une valeur absente. */
+export interface IndicesSeance {
+  nom?: string;
+  objectif?: string;
+  travail?: TypeTravail;
+  dure?: boolean;
+  pctFtp?: number;
+  paliers?: Palier[];
 }
 
 export interface CoutSeance {
   kcal: number;
+  /** Le coût repose sur une valeur supposée : ce qu'il faut saisir pour être précis. */
+  estime?: string;
   /** Vélo uniquement : contrôle par le modèle physique. */
   controle?: { modelePhysiqueKcal: number; ecart: number; alerte: boolean };
 }
@@ -104,12 +119,57 @@ export function coutVelo(v: ValeursSeance, ctx: ContexteSeance, c: Coefficients)
   };
 }
 
+/** Intensité moyenne supposée d'une séance de home trainer, échauffement et récupération compris, en % de la FTP. */
+function pctSuppose(s: IndicesSeance): number {
+  if (s.travail === 'recuperation') return 50;
+  const ftp = /\bftp\b/i.test(`${s.nom ?? ''} ${s.objectif ?? ''}`);
+  return s.dure || ftp || s.travail === 'seuil' || s.travail === 'intervalles' ? 75 : 65;
+}
+
+/**
+ * Une séance dont il manque la puissance, la vitesse ou le parcours compterait zéro : la valeur absente est supposée
+ * à partir de la durée, avec une allure modérée. Rien n'est enregistré, et une valeur saisie est toujours prioritaire.
+ */
+export function completerValeurs(type: TypeSeance, v: ValeursSeance, ctx: ContexteSeance, c: Coefficients, s: IndicesSeance = {}): { valeurs: ValeursSeance; estime?: string } {
+  const r = { ...v };
+  let estime: string | undefined;
+  if (type === 'hometrainer') {
+    if (s.paliers?.length) r.dureeMin ??= dureePaliers(s.paliers);
+    if (r.puissanceW === undefined && r.dureeMin) {
+      const pct = s.paliers?.length ? pctMoyen(s.paliers) : s.pctFtp;
+      r.puissanceW = ((pct ?? pctSuppose(s)) / 100) * (ctx.ftpW ?? c.ftpEstimeeWKg * ctx.poidsKg);
+      if (!pct || !ctx.ftpW) estime = ctx.ftpW ? 'la puissance moyenne' : 'la puissance moyenne, ou ta FTP dans les réglages';
+    }
+  } else if (type === 'velo') {
+    if (r.vitesseKmh === undefined && r.distanceKm && r.dureeMin) r.vitesseKmh = r.distanceKm / (r.dureeMin / 60);
+    else if (r.vitesseKmh && r.distanceKm && r.dureeMin === undefined) r.dureeMin = (r.distanceKm / r.vitesseKmh) * 60;
+    else if (r.vitesseKmh === undefined && !r.fcMoyenne && (r.dureeMin || r.distanceKm)) {
+      r.vitesseKmh = 20;
+      r.dureeMin ??= (r.distanceKm! / 20) * 60;
+      estime = 'la vitesse moyenne';
+    }
+  } else if (type === 'rando' && r.dureeMin && r.distanceKm === undefined && r.denivelePositifM === undefined) {
+    r.distanceKm = (3 * r.dureeMin) / 60;
+    r.denivelePositifM = (150 * r.dureeMin) / 60;
+    estime = 'la distance et le dénivelé';
+  } else if (type === 'ski' && r.dureeMin && r.denivelePositifM === undefined) {
+    r.denivelePositifM = (250 * r.dureeMin) / 60;
+    estime = 'le dénivelé';
+  }
+  return { valeurs: r, estime };
+}
+
+/** Vrai si rien ne permet d'estimer la dépense : la séance compterait zéro. */
+export const sansDuree = (type: TypeSeance, v: ValeursSeance, s: IndicesSeance = {}) => !v.dureeMin && !v.distanceKm && !v.denivelePositifM && !(type === 'hometrainer' && s.paliers?.length);
+
 export function coutSeance(
   type: TypeSeance,
-  v: ValeursSeance,
+  saisies: ValeursSeance,
   ctx: ContexteSeance,
   c: Coefficients,
+  indices?: IndicesSeance,
 ): CoutSeance {
+  const { valeurs: v, estime } = completerValeurs(type, saisies, ctx, c, indices);
   let r: CoutSeance;
   switch (type) {
     case 'hometrainer':
@@ -131,5 +191,5 @@ export function coutSeance(
       r = coutVelo(v, ctx, c);
       break;
   }
-  return { ...r, kcal: Math.max(0, r.kcal) };
+  return { ...r, kcal: Math.max(0, r.kcal), ...(estime ? { estime } : {}) };
 }

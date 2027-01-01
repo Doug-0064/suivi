@@ -4,6 +4,7 @@ import { ajouterJours, jourLocal, lundiDe, type Jour } from '../core/dates';
 import type { NomRepas } from '../core/frigo';
 import type { Macros } from '../core/objectif';
 import { idCourse } from './courses';
+import { manqueObjectif, type JourGenere } from '../core/menus';
 import { maintenant, horodater } from './db';
 import { db } from './depot';
 import { lignesVue, type LigneVue } from './lignes';
@@ -117,7 +118,17 @@ export function semaineRepas(x: ContexteMenus, lundi: Jour, aujourdhui: Jour, en
 export async function ajusterJours(jours: Jour[]): Promise<void> {
   if (!jours.length) return;
   const x = await contexteMenus();
-  await appliquerMenus(proposerMenus(x, { jours, garderPlats: true }));
+  const memesPlats = proposerMenus(x, { jours, garderPlats: true });
+  await appliquerMenus(memesPlats);
+  // L'objectif passe avant les plats : si aucune quantité ne convient, les repas de ce jour sont refaits.
+  const rates = memesPlats.filter((j) => manqueObjectif(j.totaux, j.cible) > 0);
+  if (rates.length) {
+    const y = await contexteMenus();
+    await appliquerMenus(proposerMenus(y, { jours: rates.map((j) => j.jour) }).filter((n) => {
+      const avant = rates.find((j) => j.jour === n.jour)!;
+      return manqueObjectif(n.totaux, n.cible) < manqueObjectif(avant.totaux, avant.cible);
+    }));
+  }
   const lundi = lundiDe(jours[0]);
   const s = await db.semaines.get(lundi);
   if (s?.repas) await db.semaines.put(horodater<SemaineEnr>({ ...s, repas: { ...s.repas, activites: { ...s.repas.activites, ...Object.fromEntries(jours.map((j) => [j, activiteDe(x, j)])) } } }));
@@ -129,10 +140,17 @@ export async function autreIdee(jour: Jour, repas: NomRepas): Promise<boolean> {
   const vus = x.proposes.filter((p) => p.jour === jour && p.repas === repas && !p.annule).map((p) => p.cle);
   const [j] = proposerMenus(x, { jours: [jour], repas: [repas], eviter: vus, graine: vus.length });
   if (!j?.repas.length) return false;
-  await appliquerMenus([j], true);
-  if (j.ecarts.length) await ajusterJours([jour]);
+  await choisirIdee(j);
   return true;
 }
+
+/** Met en place un repas choisi ; les autres repas pas encore mangés du jour se rééquilibrent si l'objectif ne tient plus. */
+export async function choisirIdee(j: JourGenere): Promise<void> {
+  await appliquerMenus([j], true);
+  if (ecartsDuJour(await contexteMenus(), j.jour).length) await ajusterJours([j.jour]);
+}
+
+const ecartsDuJour = (x: ContexteMenus, jour: Jour) => semaineRepas(x, lundiDe(jour), jour).jours.find((d) => d.jour === jour)!.ecarts;
 
 // ---- Liste de courses de la semaine ------------------------------------------------------------
 

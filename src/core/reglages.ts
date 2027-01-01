@@ -3,6 +3,8 @@ export interface Coefficients {
   facteurActivite: number; // dépense d'une journée sans sport = MB × facteur
   kcalParKg: number; // 7 700 kcal par kg
   plafondDeficit: number; // kcal par jour
+  /** FTP supposée, en watts par kg, tant qu'elle n'est pas saisie dans le profil. */
+  ftpEstimeeWKg: number;
   // Randonnée
   randoKcalParKgKm: number;
   randoRendementMontee: number; // 1 046
@@ -46,6 +48,7 @@ export const COEFFICIENTS_DEFAUT: Coefficients = {
   facteurActivite: 1.3,
   kcalParKg: 7700,
   plafondDeficit: 750,
+  ftpEstimeeWKg: 2,
   randoKcalParKgKm: 0.5,
   randoRendementMontee: 1046,
   randoMajorationDescente: 0.15,

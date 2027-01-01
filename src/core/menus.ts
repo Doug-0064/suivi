@@ -54,6 +54,8 @@ export interface EntreeMenus {
   legumes?: { min: number; max: number };
   /** Garder exactement les menus de la bibliothèque et n'ajuster que les quantités. */
   garder?: boolean;
+  /** Sources de protéines maigres, ajoutées seulement si l'objectif ne tient pas autrement. */
+  maigres?: Ingredient[];
   /** Change l'ordre à égalité, pour « Autre idée ». */
   graine?: number;
 }
@@ -78,6 +80,10 @@ export interface JourGenere {
 }
 
 const TOL_KCAL = 0.05;
+/** Au-delà, d'autres quantités sont cherchées : des lignes peuvent sortir du menu et une protéine maigre y entrer. */
+const REPRISE = { kcal: 0.03, proteinesG: 2 };
+export const manqueObjectif = (t: Macros, cible: Macros) =>
+  Math.max(0, Math.abs(t.kcal - cible.kcal) / Math.max(1, cible.kcal) - REPRISE.kcal) * 100 + Math.max(0, cible.proteinesG - t.proteinesG - REPRISE.proteinesG);
 const TOL_GLUCIDES = 10;
 export const LEGUMES_JOUR = { min: 600, max: 800 };
 
@@ -189,8 +195,8 @@ export function genererMenus(e: EntreeMenus): JourGenere[] {
       );
       if (!combis.length) combis = [[]];
     });
-    let meilleur: { valeur: number; repas: RepasGenere[]; totaux: Macros; legumesG: number; ecarts: string[] } | undefined;
-    for (const combi of combis) {
+    let meilleur: { manque: number; valeur: number; repas: RepasGenere[]; totaux: Macros; legumesG: number; ecarts: string[] } | undefined;
+    const essayer = (combi: (Choix | undefined)[], souple: boolean) => {
       const lignes: { alimentId: string; repas: number }[] = [];
       const vars: Variable[] = [];
       const nb = new Map<string, number>();
@@ -201,7 +207,7 @@ export function genererMenus(e: EntreeMenus): JourGenere[] {
           const v = variableDe({ aliment: e.aliments.get(l.alimentId)!, maxG: plafond(l.alimentId) });
           if (!v) return;
           // La quantité de la recette sert de référence.
-          vars.push({ ...v, usuel: Math.min(v.max, Math.max(v.min, l.grammes || v.usuel)), groupe: k });
+          vars.push({ ...v, usuel: Math.min(v.max, Math.max(v.min, l.grammes || v.usuel)), groupe: k, ...(souple && l.alimentId !== c.principal ? { retirable: true } : {}) });
           lignes.push({ alimentId: l.alimentId, repas: k });
         }),
       );
@@ -225,7 +231,16 @@ export function genererMenus(e: EntreeMenus): JourGenere[] {
           if (plafonds.has(i.aliment.id)) nb.set(i.aliment.id, 1);
         }
       });
-      if (!vars.length) continue;
+      if (souple) combi.forEach((_, k) => {
+        const i = [...(e.maigres ?? [])]
+          .filter((x) => (estPrincipal(repas[k]) || categorieDe(x.aliment) === 'laitier') && !lignes.some((l) => l.alimentId === x.aliment.id) && (deSaison(x.aliment, mois) || frigo.has(x.aliment.id)))
+          .sort((a, b) => Number(frigo.has(b.aliment.id)) - Number(frigo.has(a.aliment.id)) || (dejaVus.get(a.aliment.id) ?? 0) - (dejaVus.get(b.aliment.id) ?? 0))[0];
+        const v = i && variableDe({ aliment: i.aliment, maxG: plafonds.get(i.aliment.id) }, { facultatif: true, groupe: k });
+        if (!v) return;
+        vars.push(v);
+        lignes.push({ alimentId: i.aliment.id, repas: k });
+      });
+      if (!vars.length) return;
       const besoinLegumes = e.legumes && repas.some(estPrincipal)
         ? { min: Math.max(0, e.legumes.min * (repas.filter(estPrincipal).length / 2) - (j.legumesDejaG ?? 0) * (repas.filter(estPrincipal).length === 2 ? 1 : 0)), max: e.legumes.max }
         : undefined;
@@ -237,25 +252,31 @@ export function genererMenus(e: EntreeMenus): JourGenere[] {
         lipidesG: j.cible.lipidesG,
         legumes: besoinLegumes,
         kcalGroupes,
+        strict: souple,
       });
       const repasG = repas.flatMap((r, k): RepasGenere[] => {
         const l = lignes.map((x, i) => ({ ...x, grammes: s.grammes[i] })).filter((x) => x.repas === k && x.grammes > 0);
         if (!l.length) return [];
         const c = combi[k];
         const lignesR = l.map(({ alimentId, grammes }) => ({ alimentId, grammes }));
-        const ajoute = c && c.m.lignes.length < lignesR.length;
+        const ajoute = c && lignesR.some((x) => !c.m.lignes.some((y) => y.alimentId === x.alimentId));
         return [{ repas: r, cle: c?.m.cle ?? cleComposition(lignesR.map((x) => x.alimentId)), nom: c?.m.nom ?? nomDeMenu(lignesR, e.aliments), lignes: lignesR, raisons: [...(c?.raisons ?? []), ...(ajoute ? ['complété pour atteindre l’objectif'] : [])] }];
       });
       const ecarts = ecartsDe(s.totaux, j.cible, e, s.legumesG, besoinLegumes);
       const principaux = combi.map((c, k) => (estPrincipal(repas[k]) ? c?.principal : undefined)).filter(Boolean);
       const doublon = principaux.length === 2 && principaux[0] === principaux[1] ? 8 : 0;
       const valeur = combi.reduce((t, c) => t + (c?.v ?? -2), 0) - Math.min(30, s.cout) - 6 * ecarts.length - doublon;
-      if (!meilleur || valeur > meilleur.valeur) meilleur = { valeur, repas: repasG, totaux: s.totaux, legumesG: s.legumesG, ecarts };
-    }
-    if (!meilleur) continue;
+      // L'objectif passe avant les préférences : un menu qui le tient l'emporte toujours.
+      const manque = manqueObjectif(s.totaux, j.cible);
+      if (!meilleur || manque < meilleur.manque - 1e-9 || (manque <= meilleur.manque + 1e-9 && valeur > meilleur.valeur)) meilleur = { manque, valeur, repas: repasG, totaux: s.totaux, legumesG: s.legumesG, ecarts };
+    };
+    for (const combi of combis) essayer(combi, false);
+    if (!meilleur || (meilleur as { manque: number }).manque > 0) for (const combi of combis) essayer(combi, true);
+    const retenu = meilleur as { manque: number; valeur: number; repas: RepasGenere[]; totaux: Macros; legumesG: number; ecarts: string[] } | undefined;
+    if (!retenu) continue;
 
     // 3. Ce que la journée consomme n'est plus disponible pour les suivantes.
-    for (const r of meilleur.repas) {
+    for (const r of retenu.repas) {
       servis.add(r.cle);
       const p = principalDe(r.lignes, e.aliments);
       if (p && estPrincipal(r.repas)) proteinesRecentes.push(p);
@@ -269,7 +290,7 @@ export function genererMenus(e: EntreeMenus): JourGenere[] {
         if (plafonds.has(l.alimentId)) plafonds.set(l.alimentId, Math.max(0, plafonds.get(l.alimentId)! - l.grammes));
       }
     }
-    res.push({ jour: j.jour, repas: meilleur.repas, totaux: meilleur.totaux, cible: j.cible, legumesG: meilleur.legumesG, ecarts: meilleur.ecarts });
+    res.push({ jour: j.jour, repas: retenu.repas, totaux: retenu.totaux, cible: j.cible, legumesG: retenu.legumesG, ecarts: retenu.ecarts });
   }
   return res;
 }

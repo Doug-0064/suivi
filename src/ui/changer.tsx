@@ -10,6 +10,7 @@ import type { Aliment } from '../data/catalogue';
 import { confirmerRepas } from '../data/depot';
 import { mettreAuFrigo } from '../data/frigo';
 import { appliquerMenus, contexteMenus, ingredientsHabituels, menuActuel, proposerMenus, type ContexteMenus } from '../data/menus';
+import { choisirIdee } from '../data/repas-semaine';
 import { REPAS } from '../data/modele';
 import { Bascule, Feuille } from './commun';
 import type { DonneesJour } from './donnees';
@@ -177,7 +178,7 @@ function AutresMenus(props: { d: DonneesJour; repas: NomRepas; x: ContexteMenus;
             <h2>{r.nom}</h2>
             <ListeAliments lignes={r.lignes} cat={x.cat} />
             <p class="doux">{macros(totalLignes(r.lignes, x.cat))}{r.raisons.length ? ` · ${r.raisons.join(', ')}` : ''}</p>
-            <button class="large" onClick={async () => { await appliquerMenus([j], true); props.fermer(); }}>Choisir ce menu</button>
+            <button class="large" onClick={async () => { await choisirIdee(j); props.fermer(); }}>Choisir ce menu</button>
           </div>
         );
       })}

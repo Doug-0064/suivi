@@ -3,18 +3,15 @@ import { depenseSansSport, metabolismeBase } from './energie';
 import { calculerDeficit, objectifDuJour, repartirMacros, restant, type CalculDeficit, type Macros, type ObjectifPoids } from './objectif';
 import { tendance, tendanceAu, type Pesee } from './poids';
 import type { Coefficients } from './reglages';
-import type { TypeTravail } from './plan';
-import { coutSeance, type CoutSeance, type TypeSeance, type ValeursSeance } from './seances';
+import { completerValeurs, coutSeance, type CoutSeance, type IndicesSeance, type TypeSeance, type ValeursSeance } from './seances';
 
 export type StatutSeance = 'prevue' | 'faite' | 'annulee';
 
-export interface SeanceDuJour {
+export interface SeanceDuJour extends IndicesSeance {
   type: TypeSeance;
   statut: StatutSeance;
   prevu: ValeursSeance;
   reel?: ValeursSeance;
-  travail?: TypeTravail;
-  dure?: boolean;
 }
 
 /** Séance intense : marquée dure, en intervalles ou au seuil, ou qui dépense beaucoup. Une séance annulée ne compte pas. */
@@ -27,6 +24,7 @@ export interface ProfilCalcul {
   naissance: Jour;
   objectifs: ObjectifPoids[];
   maintiens: Periode[];
+  ftpW?: number;
 }
 
 export interface BilanJour {
@@ -65,7 +63,7 @@ export function bilanDuJour(
   const ageAns = age(profil.naissance, jour);
   const mb = metabolismeBase(tendanceKg, profil.tailleCm, ageAns);
   const dss = depenseSansSport(mb, c);
-  const ctx = { poidsKg: tendanceKg, ageAns, depenseSansSport: dss };
+  const ctx = { poidsKg: tendanceKg, ageAns, depenseSansSport: dss, ftpW: profil.ftpW };
   const coutsSeances: CoutSeance[] = [];
   let dureeSeancesMin = 0;
   for (const s of seances) {
@@ -74,8 +72,8 @@ export function bilanDuJour(
       coutsSeances.push({ kcal: 0 });
       continue;
     }
-    coutsSeances.push(coutSeance(s.type, v, ctx, c));
-    dureeSeancesMin += v.dureeMin ?? 0;
+    coutsSeances.push(coutSeance(s.type, v, ctx, c, s));
+    dureeSeancesMin += completerValeurs(s.type, v, ctx, c, s).valeurs.dureeMin ?? 0;
   }
   const intense = seances.some((s, i) => estIntense(s, coutsSeances[i].kcal, c));
   const coutTotal = coutsSeances.reduce((t, x) => t + x.kcal, 0);

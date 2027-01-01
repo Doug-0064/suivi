@@ -21,6 +21,7 @@ const LIBELLES: Partial<Record<keyof Coefficients, string>> = {
   plafondDeficit: 'Plafond de déficit (kcal/jour)',
   facteurActivite: "Facteur d'activité",
   kcalParKg: 'kcal par kg',
+  ftpEstimeeWKg: 'Home trainer : FTP supposée si elle n’est pas saisie (W/kg)',
   randoKcalParKgKm: 'Randonnée : kcal par kg et par km',
   randoRendementMontee: 'Randonnée : diviseur de la montée',
   randoMajorationDescente: 'Randonnée : majoration descente (0,15 = 15 %)',

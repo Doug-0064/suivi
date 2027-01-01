@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { ajouterJours, jourLocal, lundiDe, type Jour } from '../core/dates';
-import { coutSeance, LIBELLES_SEANCE } from '../core/seances';
+import { coutSeance, LIBELLES_SEANCE, sansDuree } from '../core/seances';
 import { estIntense, valeursRetenues } from '../core/journee';
 import { blocAu } from '../core/plan';
 import * as depot from '../data/depot';
@@ -51,8 +51,9 @@ async function donneesActivite(lundi: Jour, aujourdhui: Jour) {
         jour,
         seances: seances[i].map((s) => {
           const v = valeursRetenues(s);
-          const cout = ctx && v ? coutSeance(s.type, v, ctx, c).kcal : 0;
-          return { s, cout, duree: v?.dureeMin ?? 0, intense: estIntense(s, cout, c) };
+          const r = ctx && v ? coutSeance(s.type, v, ctx, c, s) : undefined;
+          const cout = r?.kcal ?? 0;
+          return { s, cout, estime: r?.estime, sansDuree: !!v && sansDuree(s.type, v, s), duree: v?.dureeMin ?? 0, intense: estIntense(s, cout, c) };
         }),
       };
     }),
@@ -89,13 +90,15 @@ export function Activite(props: { lundi?: Jour; ouvrirRepas: (lundi: Jour) => vo
               </div>
               {j.seances.length === 0 && <p class="doux" style={{ margin: '8px 0 0' }}>Repos</p>}
               <ul class="liste">
-                {j.seances.map(({ s, cout, intense }) => (
+                {j.seances.map(({ s, cout, intense, estime, sansDuree: vide }) => (
                   <li key={s.id}>
                     <button class="choix entre" aria-expanded={ouverte === s.id} onClick={() => setOuverte(ouverte === s.id ? null : s.id)}>
                       <span class="etire">
                         <strong class={s.statut === 'annulee' ? 'barre-texte' : ''}>{s.nom ?? LIBELLES_SEANCE[s.type]}</strong>{s.statut === 'faite' && ' ✓'} {intense && <span class="puce">intense</span>}
                         <br />
-                        <span class="doux">{[resumeValeurs(s.statut === 'faite' ? { ...s.prevu, ...s.reel } : s.prevu), cout > 0 ? kcal(cout) : ''].filter(Boolean).join(' · ')}</span>
+                        <span class="doux">{[resumeValeurs(s.statut === 'faite' ? { ...s.prevu, ...s.reel } : s.prevu), cout > 0 ? `${estime ? 'environ ' : ''}${kcal(cout)}` : ''].filter(Boolean).join(' · ')}</span>
+                        {vide && <><br /><span class="depasse">Durée à indiquer : cette activité compte 0 kcal</span></>}
+                        {estime && <><br /><span class="doux">Valeur supposée. Pour être précis, indique {estime}.</span></>}
                       </span>
                       <span class="doux">{ouverte === s.id ? '▴' : '▾'}</span>
                     </button>
