@@ -52,6 +52,8 @@ export interface EntreeMenus {
   /** Palier de glucides connu : la journée le vise à ± 10 g. */
   viserGlucides?: boolean;
   legumes?: { min: number; max: number };
+  /** Garder exactement les menus de la bibliothèque et n'ajuster que les quantités. */
+  garder?: boolean;
   /** Change l'ordre à égalité, pour « Autre idée ». */
   graine?: number;
 }
@@ -137,11 +139,11 @@ export function genererMenus(e: EntreeMenus): JourGenere[] {
 
     // 1. Pour chaque repas, les meilleurs menus candidats.
     const choix = repas.map((r) => {
-      const utilisable = (m: MenuCandidat) => m.lignes.length > 0 && m.lignes.every((l) => e.aliments.has(l.alimentId) && (plafonds.get(l.alimentId) ?? Infinity) > 0);
+      const utilisable = (m: MenuCandidat) => m.lignes.length > 0 && m.lignes.every((l) => e.aliments.has(l.alimentId) && (e.garder || (plafonds.get(l.alimentId) ?? Infinity) > 0));
       const candidats = [
         ...e.bibliotheque.filter((m) => convient(m, r) && utilisable(m)),
-        ...composer({ ...e, plafonds }, r, mois, frigo, `${j.jour}${r}${e.graine ?? 0}`, dejaVus),
-      ].filter((m) => !eviter.has(m.cle) && !(estPrincipal(r) && servis.has(m.cle)));
+        ...(e.garder ? [] : composer({ ...e, plafonds }, r, mois, frigo, `${j.jour}${r}${e.graine ?? 0}`, dejaVus)),
+      ].filter((m) => e.garder || !eviter.has(m.cle) && !(estPrincipal(r) && servis.has(m.cle)));
       const vus = new Set<string>();
       return candidats
         .filter((m) => !vus.has(m.cle) && vus.add(m.cle))
@@ -182,7 +184,7 @@ export function genererMenus(e: EntreeMenus): JourGenere[] {
       combis = combis.flatMap((x) =>
         l
           // Pas deux fois le même menu dans la journée ; si on peut, pas deux fois la même source de protéines.
-          .filter((y) => !y || !x.some((z, i) => z && z.m.cle === y.m.cle && estPrincipal(repas[i]) && estPrincipal(repas[k])))
+          .filter((y) => e.garder || !y || !x.some((z, i) => z && z.m.cle === y.m.cle && estPrincipal(repas[i]) && estPrincipal(repas[k])))
           .map((y) => [...x, y]),
       );
       if (!combis.length) combis = [[]];

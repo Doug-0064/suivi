@@ -119,3 +119,8 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; flex: none; a
 input.petit { width: 84px; min-height: 42px; flex: none; }
 .scan { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: #000; }
 .etape { font-weight: 600; color: var(--accent); margin: 0 0 8px; }
+.centre { text-align: center; margin-bottom: 12px; }
+.droite-souple { text-align: right; }
+.semaine-plan { border-top: 1px solid var(--ligne); padding: 10px 0; }
+.semaine-plan.allegee { background: var(--accent-doux); margin: 0 -8px; padding: 10px 8px; border-radius: 10px; border-top-color: transparent; }
+select.charge { width: auto; min-height: 42px; padding: 6px 8px; }

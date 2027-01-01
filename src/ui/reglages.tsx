@@ -11,6 +11,8 @@ import { HistoriqueRecalages } from './recalage';
 
 const LIBELLES: Partial<Record<keyof Coefficients, string>> = {
   proteinesG: 'Protéines par jour (g)',
+  proteinesBonusIntenseG: 'Protéines en plus les jours intenses (g)',
+  seuilSeanceIntenseKcal: 'Activité intense à partir de (kcal)',
   glucidesPalierG: 'Palier de glucides nets (g)',
   glucidesBonusSeanceLongueG: 'Glucides en plus si séances > 2 h (g)',
   lipidesMinG: 'Lipides minimum (g)',

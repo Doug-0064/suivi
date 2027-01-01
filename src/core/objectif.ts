@@ -90,15 +90,17 @@ export interface Macros {
 }
 
 /**
- * Répartition : protéines fixes ; glucides = palier (+30 g si séances > 2 h) ;
+ * Répartition : protéines fixes, augmentées les jours d'activité intense ; glucides = palier (+30 g si séances > 2 h) ;
  * lipides = reste / 9, minimum 60 g, en dessous ce sont les glucides qui baissent.
  */
 export function repartirMacros(
   objectifKcal: number,
   dureeSeancesMin: number,
-  c: Pick<Coefficients, 'proteinesG' | 'glucidesPalierG' | 'glucidesBonusSeanceLongueG' | 'seanceLongueMin' | 'lipidesMinG'>,
+  c: Pick<Coefficients, 'proteinesG' | 'proteinesBonusIntenseG' | 'glucidesPalierG' | 'glucidesBonusSeanceLongueG' | 'seanceLongueMin' | 'lipidesMinG'>,
+  intense = false,
 ): Macros {
-  const p = c.proteinesG;
+  // Sans objectif de protéines saisi, pas de supplément isolé.
+  const p = c.proteinesG + (intense && c.proteinesG > 0 ? c.proteinesBonusIntenseG : 0);
   let g = c.glucidesPalierG + (dureeSeancesMin > c.seanceLongueMin ? c.glucidesBonusSeanceLongueG : 0);
   let l = (objectifKcal - 4 * p - 4 * g) / 9;
   if (l < c.lipidesMinG) {

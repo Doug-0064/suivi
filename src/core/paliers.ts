@@ -54,6 +54,16 @@ export function decrirePalier(p: Palier, ftpW?: number): string {
   );
 }
 
+/** Écriture relue à l'identique par `lirePaliers`, pour l'export Excel. */
+export function ecrirePaliers(paliers: Palier[]): string {
+  return paliers
+    .map((p) => {
+      const corps = `${nb(p.dureeMin)} min ${nb(p.pctFtp)} %${p.recupMin ? ` + ${nb(p.recupMin)} min ${nb(p.recupPctFtp ?? 50)} %` : ''}`;
+      return `${p.nom ? `${p.nom} : ` : ''}${(p.fois ?? 1) > 1 ? `${p.fois} x ` : ''}${(p.fois ?? 1) > 1 || p.recupMin ? `(${corps})` : corps}`;
+    })
+    .join(' ; ');
+}
+
 const NB = '(\\d+(?:[.,]\\d+)?)';
 const ETAPE = `${NB}\\s*(?:min|mn|')?\\s*(?:à|a|@)?\\s*${NB}\\s*%(?:\\s*(?:de\\s+)?ftp)?`;
 const PALIER = new RegExp(`^(?:([^:]+?)\\s*:\\s*)?(?:(\\d+)\\s*[x×*]\\s*)?\\(?\\s*${ETAPE}\\s*(?:(?:\\+|/|,|et)?\\s*(?:r[ée]cup\\S*\\s*)?${ETAPE})?\\s*\\)?$`, 'i');

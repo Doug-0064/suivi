@@ -5,7 +5,7 @@ import type { Palier } from '../core/paliers';
 import type { StatutSeance } from '../core/journee';
 import type { ObjectifPoids } from '../core/objectif';
 import type { Coefficients } from '../core/reglages';
-import type { BlocPlan, ChargeSemaine, DisciplineRegulee, MenuType, SeancePlan, SemainePlan, TypeTravail } from '../core/plan';
+import type { BlocPlan, ChargeSemaine, DisciplineRegulee, MenuType, SeancePlan, SeanceType, SemainePlan, TypeTravail } from '../core/plan';
 import type { TypeSeance, ValeursSeance } from '../core/seances';
 
 /** Champs communs : identifiant unique, dates de création et de modification, suppression douce. */
@@ -36,6 +36,14 @@ export interface PlafondHebdo {
 export interface Reglages extends Enregistrement {
   coefficients: Coefficients;
   plafondsHebdo?: PlafondHebdo[];
+  /** Complément de protéines ajouté à la collation des jours d'activité intense. */
+  complement?: ComplementProteine;
+}
+
+export interface ComplementProteine {
+  actif: boolean;
+  alimentId: string;
+  doseG: number;
 }
 
 export type SourceAliment = 'ciqual' | 'manuel' | 'codebarre';
@@ -159,6 +167,8 @@ export interface PlanEnr extends Enregistrement {
   semaines: SemainePlan[];
   seances: SeancePlan[];
   menus: MenuType[];
+  /** Semaine type, pour remplir les semaines des blocs sans séances importées. */
+  semaineType?: SeanceType[];
 }
 
 /** Semaine préparée par l'application (id = lundi). */
@@ -168,6 +178,19 @@ export interface SemaineEnr extends Enregistrement {
   charge: ChargeSemaine;
   signaux: string[];
   raisons: string[];
+  /** Validée avec les protéines des jours intenses (3.2). Les semaines d'avant gardent leurs objectifs, le journal ne change pas. */
+  proteinesIntenses?: boolean;
+  /** Calcul des repas de la semaine, fait à la validation. */
+  repas?: CalculRepas;
+}
+
+export interface CalculRepas {
+  /** Premier jour calculé (plus tard que lundi si la semaine était commencée). */
+  debut: Jour;
+  /** Frigo au moment du calcul, en grammes (null = quantité inconnue) : la liste de courses s'y réfère et reste consultable. */
+  frigo: Record<string, number | null>;
+  /** Activité de chaque jour au moment du calcul, pour savoir si elle a changé depuis. */
+  activites: Record<Jour, { kcal: number; intense: boolean }>;
 }
 
 /** Recalage du facteur d'activité (section 5). */
@@ -234,6 +257,8 @@ export interface CourseEnr extends Enregistrement {
   semaine: Jour;
   alimentId: string;
   coche: boolean;
+  /** Quantité déjà rangée au frigo depuis la liste. */
+  rangeG?: number;
 }
 
 export const TABLES_V1 = ['profil', 'reglages', 'aliments', 'plats', 'entrees', 'seances', 'pesees'] as const;

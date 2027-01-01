@@ -119,8 +119,8 @@ describe('Menus de la semaine (V4)', () => {
     await db.plats.put(horodater<Plat>({ id: 'v', nom: 'Vinaigrette fictive', nature: 'plat', lignes: [{ alimentId: 'ciqual:17270', quantite: 30, type: 'g' }, { alimentId: 'ciqual:11018', quantite: 10, type: 'g' }] }));
     await depot.ajouterEntree({ jour: LUNDI, repas: 'diner', alimentId: 'plat:v', quantite: 20, type: 'g', origine: 'prevu', confirme: false });
     expect(besoinsCourses(await contexteMenus(), LUNDI, SEMAINE[6])).toEqual([
-      { jour: LUNDI, alimentId: 'ciqual:17270', grammes: 15 },
-      { jour: LUNDI, alimentId: 'ciqual:11018', grammes: 5 },
+      { jour: LUNDI, alimentId: 'ciqual:17270', grammes: 15, mange: false },
+      { jour: LUNDI, alimentId: 'ciqual:11018', grammes: 5, mange: false },
     ]);
   });
 });

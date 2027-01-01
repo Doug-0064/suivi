@@ -3,6 +3,7 @@ import { depenseSansSport, metabolismeBase } from './energie';
 import { calculerDeficit, objectifDuJour, repartirMacros, restant, type CalculDeficit, type Macros, type ObjectifPoids } from './objectif';
 import { tendance, tendanceAu, type Pesee } from './poids';
 import type { Coefficients } from './reglages';
+import type { TypeTravail } from './plan';
 import { coutSeance, type CoutSeance, type TypeSeance, type ValeursSeance } from './seances';
 
 export type StatutSeance = 'prevue' | 'faite' | 'annulee';
@@ -12,6 +13,13 @@ export interface SeanceDuJour {
   statut: StatutSeance;
   prevu: ValeursSeance;
   reel?: ValeursSeance;
+  travail?: TypeTravail;
+  dure?: boolean;
+}
+
+/** Séance intense : marquée dure, en intervalles ou au seuil, ou qui dépense beaucoup. Une séance annulée ne compte pas. */
+export function estIntense(s: Pick<SeanceDuJour, 'statut' | 'travail' | 'dure'>, coutKcal: number, c: Pick<Coefficients, 'seuilSeanceIntenseKcal'>): boolean {
+  return s.statut !== 'annulee' && (!!s.dure || s.travail === 'intervalles' || s.travail === 'seuil' || coutKcal >= c.seuilSeanceIntenseKcal);
 }
 
 export interface ProfilCalcul {
@@ -28,6 +36,8 @@ export interface BilanJour {
   coutsSeances: CoutSeance[];
   coutSeances: number;
   dureeSeancesMin: number;
+  /** Au moins une activité intense ce jour-là : plus de protéines. */
+  intense: boolean;
   deficit: CalculDeficit;
   objectif: Macros;
   consomme: Macros;
@@ -67,10 +77,11 @@ export function bilanDuJour(
     coutsSeances.push(coutSeance(s.type, v, ctx, c));
     dureeSeancesMin += v.dureeMin ?? 0;
   }
+  const intense = seances.some((s, i) => estIntense(s, coutsSeances[i].kcal, c));
   const coutTotal = coutsSeances.reduce((t, x) => t + x.kcal, 0);
   const deficit = calculerDeficit(jour, tendanceKg, profil.objectifs, profil.maintiens, c);
   const kcal = objectifDuJour(mb, dss, coutTotal, deficit.applique);
-  const objectif = repartirMacros(kcal, dureeSeancesMin, c);
+  const objectif = repartirMacros(kcal, dureeSeancesMin, c, intense);
   return {
     tendanceKg,
     mb,
@@ -78,6 +89,7 @@ export function bilanDuJour(
     coutsSeances,
     coutSeances: coutTotal,
     dureeSeancesMin,
+    intense,
     deficit,
     objectif,
     consomme,
