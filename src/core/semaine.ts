@@ -78,7 +78,7 @@ export interface Proposition {
 
 export const REDUCTION_ALLEGEE = 0.6;
 export const PCT_FTP_ENDURANCE = 65;
-const REGULEES: TypeSeance[] = ['velo', 'hometrainer', 'rando'];
+export const REGULEES: TypeSeance[] = ['velo', 'hometrainer', 'rando'];
 
 const valeurRetenue = (s: SeanceHistorique): ValeursSeance => ({ ...s.prevu, ...s.reel });
 const estEndurance = (t?: TypeTravail) => t === undefined || t === 'endurance';
@@ -156,12 +156,12 @@ export function niveau(
 // ---- Proposition ----------------------------------------------------------------------------
 
 const PARAMS_RANDO = ['denivelePositifM', 'poidsSacKg', 'distanceKm'] as const; // ordre de priorité
-type Param = 'dureeMin' | (typeof PARAMS_RANDO)[number];
+export type Param = 'dureeMin' | (typeof PARAMS_RANDO)[number];
 const LIBELLE_PARAM: Record<Param, string> = { dureeMin: 'durée', denivelePositifM: 'D+', poidsSacKg: 'sac', distanceKm: 'distance' };
-const arrondi = (p: Param, v: number) => (p === 'dureeMin' ? Math.round(v / 5) * 5 : p === 'denivelePositifM' ? Math.round(v / 10) * 10 : p === 'distanceKm' ? Math.round(v * 2) / 2 : Math.round(v));
+export const arrondi = (p: Param, v: number) => (p === 'dureeMin' ? Math.round(v / 5) * 5 : p === 'denivelePositifM' ? Math.round(v / 10) * 10 : p === 'distanceKm' ? Math.round(v * 2) / 2 : Math.round(v));
 const unite = (p: Param, v: number) => (p === 'dureeMin' ? `${Math.floor(v / 60) ? `${Math.floor(v / 60)} h ${String(v % 60).padStart(2, '0')}` : `${v} min`}` : p === 'denivelePositifM' ? `${v} m` : p === 'distanceKm' ? `${String(v).replace('.', ',')} km` : `${v} kg`);
 
-function reduire(v: ValeursSeance, f: number): ValeursSeance {
+export function reduire(v: ValeursSeance, f: number): ValeursSeance {
   const r = { ...v };
   for (const p of ['dureeMin', 'distanceKm', 'denivelePositifM'] as const) if (r[p]) r[p] = arrondi(p, r[p]! * f);
   return r;

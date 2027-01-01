@@ -1,7 +1,8 @@
 import { normaliser } from '../core/aliments';
 import { lundiDe, type Jour } from '../core/dates';
 import { NOUVEAU_PLAT, NOUVEL_ALIMENT, type AlimentConnu, type PlanLu } from '../core/import-plan';
-import type { MenuType } from '../core/plan';
+import { completerPlan, type Niveaux } from '../core/entrainement';
+import type { BlocPlan, ChargeSemaine, MenuType } from '../core/plan';
 import type { Base } from './db';
 import { idAlimentPlat } from './catalogue';
 import { horodater, maintenant, nouvelId } from './db';
@@ -10,14 +11,50 @@ import type { PlanEnr, Plat, Reglages } from './modele';
 
 export const ID_PLAN = 'plan';
 
-export async function lirePlanEnr(base: Base): Promise<PlanEnr | undefined> {
+/** Le plan tel qu'enregistré, pour le modifier ou l'exporter. */
+export async function lirePlanBrut(base: Base): Promise<PlanEnr | undefined> {
   const p = await base.plan.get(ID_PLAN);
   return p && !p.supprime ? p : undefined;
 }
 
+/** Le plan avec les activités « a priori » de toutes les semaines des blocs. */
+export async function lirePlanEnr(base: Base): Promise<PlanEnr | undefined> {
+  const [p, niveaux] = await Promise.all([lirePlanBrut(base), base.niveaux.toArray()]);
+  const n: Niveaux = {};
+  for (const x of niveaux) if (!x.supprime) n[x.discipline] = x.valeurs;
+  return p && completerPlan(p, n);
+}
+
+/** Modifie le plan dans l'application ; il est créé s'il n'y en a pas encore. */
+export async function modifierPlan(base: Base, champs: (p: PlanEnr) => Partial<Pick<PlanEnr, 'blocs' | 'semaines' | 'semaineType'>>): Promise<void> {
+  await base.transaction('rw', base.plan, async () => {
+    const p: PlanEnr = (await lirePlanBrut(base)) ?? { id: ID_PLAN, creeLe: maintenant(), modifieLe: '', importeLe: '', blocs: [], semaines: [], seances: [], menus: [] };
+    await base.plan.put(horodater<PlanEnr>({ ...p, ...champs(p) }));
+  });
+}
+
+/** Charge d'une semaine, commune à toutes les activités. Les séances importées sont réduites si on l'allège à la main. */
+export const changerCharge = (base: Base, lundi: Jour, charge: ChargeSemaine) =>
+  modifierPlan(base, (p) => {
+    const avant = p.semaines.find((s) => s.debut === lundi);
+    // Déjà allégée par le fichier : ses séances importées le sont aussi, on ne les réduit pas deux fois.
+    const reduite = charge === 'allegee' && (avant?.charge !== 'allegee' || !!avant.reduite);
+    const { reduite: _, ...reste } = avant ?? { debut: lundi };
+    return { semaines: [...p.semaines.filter((s) => s.debut !== lundi), { ...reste, charge, ...(reduite ? { reduite } : {}) }].sort((a, b) => a.debut.localeCompare(b.debut)) };
+  });
+
 /** Aliments connus pour résoudre les noms du fichier : catalogue fusionné (Ciqual + application). */
 export function alimentsConnus(cat: Map<string, { id: string; nom: string; source: AlimentConnu['source']; poidsUnitaireG?: number; masque?: boolean }>): AlimentConnu[] {
   return [...cat.values()].filter((a) => !a.masque).map((a) => ({ id: a.id, nom: a.nom, source: a.source, poidsUnitaireG: a.poidsUnitaireG }));
+}
+
+/** Un fichier sans aucun objectif de bloc (ancien modèle) n'efface pas ceux saisis dans l'application. */
+function avecObjectifs(lus: BlocPlan[], anciens: BlocPlan[] = []): BlocPlan[] {
+  if (lus.some((b) => b.velo || b.rando || b.typeRando)) return lus;
+  return lus.map((b) => {
+    const a = anciens.find((x) => normaliser(x.nom) === normaliser(b.nom));
+    return a ? { ...b, ...(a.velo && { velo: a.velo }), ...(a.rando && { rando: a.rando }), ...(a.typeRando && { typeRando: a.typeRando }) } : b;
+  });
 }
 
 export interface BilanImportPlan {
@@ -73,9 +110,10 @@ export async function appliquerPlan(base: Base, lu: PlanLu, aujourdhui: Jour): P
         ...ancien,
         id: ID_PLAN,
         importeLe: maintenant(),
-        blocs: lu.presents.has('Blocs') ? lu.blocs : (ancien.blocs ?? []),
+        blocs: lu.presents.has('Blocs') ? avecObjectifs(lu.blocs, ancien.blocs) : (ancien.blocs ?? []),
         semaines: lu.presents.has('Semaines') ? lu.semaines : (ancien.semaines ?? []),
         seances: lu.presents.has('Seances') ? lu.seances : (ancien.seances ?? []),
+        semaineType: lu.presents.has('Semaine type') ? lu.semaineType : ancien.semaineType,
         menus: lu.presents.has('Menus type') ? menus : (ancien.menus ?? []),
       }),
     );

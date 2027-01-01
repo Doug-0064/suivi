@@ -7,13 +7,27 @@ de code-barres est envoyé à Open Food Facts.
 
 Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md). Ce dépôt contient les versions V1 à V4 de la section 8 (la V4, menus et courses, est livrée avec la 3.0.0).
 
+## Version 3.2 en bref
+
+- **Activités et repas séparés** : l'onglet « Activité » remplace « Plan ». Il montre une semaine à la fois, avec des flèches.
+  Les activités y sont prévues a priori, modifiables, puis la semaine est validée. Les repas ne sont calculés qu'à ce moment.
+- **Plus > Activité > Réglage** : objectifs, niveau de départ, blocs, semaine type, jours d'activité intense.
+- **Plus > Activité > Entraînement** : progression du vélo et de la randonnée (à pied ou à ski) par bloc. Les semaines allégées sont
+  communes à toutes les activités ; renforcement et cardio restent stables. Import et export Excel.
+  Les séances importées sont prioritaires ; les semaines sans séance importée sont remplies depuis la semaine type.
+- **Plus > Repas > Repas de la semaine** : repas de la semaine validée, faits d'abord avec le frigo, et liste de courses qui suit les changements.
+  Si une activité change après la validation, l'application propose d'ajuster les quantités sans changer les plats.
+- **Jours intenses** (séance marquée intense, intervalles ou seuil, ou 600 kcal et plus) : 20 g de protéines en plus, réglable,
+  et whey facultative à la collation. Cela ne vaut que pour les semaines validées avec la 3.2 : l'historique ne change pas.
+- **Données conservées** : aucune table ni version de base modifiée, seulement des champs facultatifs.
+
 ## V3 en bref
 
 - **Aujourd'hui** : l'écran où l'on note. Menus détaillés aliment par aliment : quantité, « mangé » ou remplacement ligne par ligne.
 - **Avec ce que j'ai** : un repas, une journée ou un seul aliment changés d'après le contenu du frigo. Le frigo se déduit des repas notés.
 - **Journal** : consultation seule. Consommé et activités faites pour les jours passés, objectifs et détail de l'activité pour la suite ;
   « Modifier » ouvre la correction du jour affiché. Un jour passé, seules les séances notées comme faites comptent dans l'objectif.
-- **Plan** : paliers de home trainer (durée, % FTP, répétitions, récupération), « Proposer la semaine » en deux étapes (séances, menus),
+- **Plan** (devenu « Activité » en 3.2) : paliers de home trainer (durée, % FTP, répétitions, récupération), « Proposer la semaine » en deux étapes (séances, menus),
   « Événements à préparer » (anciens objectifs sportifs).
 - **Menus** : générés dans les tolérances de la section 7, d'abord avec les aliments utilisés et ajoutés ; score par menu, mise de côté après
   trois refus ; liste de courses (grande course, puis frais par 3 jours).
@@ -29,7 +43,7 @@ Le cahier des charges est dans [`docs/cahier-des-charges.md`](docs/cahier-des-ch
 
 ## V2 en bref
 
-- **Plan** : import du fichier personnel (modèle vide : [`modeles/modele-plan.xlsx`](modeles/modele-plan.xlsx), 7 onglets décrits dans son onglet « Lisez-moi »),
+- **Plan** : import du fichier personnel (modèle vide : [`modeles/modele-plan.xlsx`](modeles/modele-plan.xlsx), 8 onglets décrits dans son onglet « Lisez-moi »),
   écran Plan, objectifs sportifs et niveau de départ saisis dans l'application.
 - **Semaine suivante** : seuls les signes de fatigue (bilan du jour, ressenti) et la douleur freinent. Les sorties d'endurance à vélo,
   home trainer et randonnée ne descendent jamais sous le niveau réel et montent de 10 % au plus pendant les semaines de montée,

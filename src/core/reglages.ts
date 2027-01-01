@@ -24,6 +24,10 @@ export interface Coefficients {
   veloEcartAlerte: number; // 0,25
   // Macros
   proteinesG: number;
+  /** Protéines en plus les jours d'activité intense. */
+  proteinesBonusIntenseG: number;
+  /** Une séance qui dépense au moins autant est comptée comme intense. */
+  seuilSeanceIntenseKcal: number;
   glucidesPalierG: number;
   glucidesBonusSeanceLongueG: number;
   seanceLongueMin: number;
@@ -58,6 +62,8 @@ export const COEFFICIENTS_DEFAUT: Coefficients = {
   veloRendement: 0.24,
   veloEcartAlerte: 0.25,
   proteinesG: 0, // à saisir dans l'application
+  proteinesBonusIntenseG: 20,
+  seuilSeanceIntenseKcal: 600,
   glucidesPalierG: 0, // à saisir dans l'application
   glucidesBonusSeanceLongueG: 30,
   seanceLongueMin: 120,

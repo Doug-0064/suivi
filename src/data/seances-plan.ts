@@ -30,6 +30,9 @@ function depuisPlan(s: SeancePlan): Seance {
   };
 }
 
+/** Séance « a priori » d'une semaine pas encore validée, avec ses valeurs ajustées et leur raison. */
+export const depuisProposition = (s: SeancePlan & { raison?: string }, ftpW?: number): Seance => ({ ...depuisPlan(s), prevu: valeursPrevues(s.valeurs, s, ftpW), raison: s.raison });
+
 /**
  * Séances d'un jour : celles de la base, et celles du plan importé tant que la semaine n'est pas préparée.
  * Une séance du plan déjà faite, déplacée ou supprimée ne réapparaît pas. La puissance manquante du home trainer

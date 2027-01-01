@@ -91,7 +91,7 @@ await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()
 await Promise.race([controle, page.waitForTimeout(15000)]);
 await page.waitForLoadState('load');
 await page.reload();
-await page.getByRole('button', { name: /Plan/ }).waitFor({ timeout: 20000 });
+await page.getByRole('button', { name: /Plan|Activité/ }).waitFor({ timeout: 20000 });
 await page.getByText('Il reste').waitFor();
 const apres = await page.evaluate(lireTout);
 console.log(`Nouvelle version : base version ${apres.version}, tables ${Object.keys(apres.tables).join(', ')}`);

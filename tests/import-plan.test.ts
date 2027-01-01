@@ -133,9 +133,9 @@ describe('Application du plan importé', () => {
     expect((await db.semaines.get('2026-03-09'))!.supprime).toBe(true);
   });
 
-  it('le modèle vide du plan contient les 7 onglets, avec les seuls en-têtes', async () => {
+  it('le modèle vide du plan contient les 8 onglets, avec les seuls en-têtes', async () => {
     const c = await lireClasseur(await (await ecrireClasseur(feuillesModele('Plan', ONGLETS_PLAN))).arrayBuffer());
-    expect([...c.keys()]).toEqual(['Lisez-moi', 'Blocs', 'Semaines', 'Seances', 'Plafonds', 'Plats', 'Menus type', 'Aliments']);
+    expect([...c.keys()]).toEqual(['Lisez-moi', 'Blocs', 'Semaines', 'Seances', 'Semaine type', 'Plafonds', 'Plats', 'Menus type', 'Aliments']);
     for (const o of ONGLETS_PLAN) expect(c.get(o.nom)).toEqual([o.colonnes.map((x) => x.nom)]);
     const lu = lirePlan(c, CONNUS);
     expect(lu.erreurs).toEqual([]);

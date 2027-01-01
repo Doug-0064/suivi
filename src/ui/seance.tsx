@@ -100,6 +100,8 @@ export function FormulaireSeance(props: {
   ctx?: ContexteSeance;
   c: Coefficients;
   ftpW?: number;
+  /** Affiche la case « Activité intense » (onglet Activité). */
+  avecIntensite?: boolean;
   /** `enregistree` : vrai après un enregistrement, faux si on ferme sans rien changer. */
   fermer: (enregistree?: boolean) => void;
 }) {
@@ -112,6 +114,7 @@ export function FormulaireSeance(props: {
   );
   const [intervalles, setIntervalles] = useState(!!s?.prevu.intervalles);
   const [ressenti, setRessenti] = useState(s?.ressenti ? String(s.ressenti) : '');
+  const [dure, setDure] = useState(!!s?.dure);
   const [jour, setJour] = useState(s?.jour ?? props.jour);
   const [nom, setNom] = useState(s?.nom ?? '');
   const [objectif, setObjectif] = useState(s?.objectif ?? '');
@@ -145,7 +148,7 @@ export function FormulaireSeance(props: {
     const coutKcal = retenu && props.ctx ? coutSeance(type, retenu, props.ctx, props.c).kcal : undefined;
     const textes = prevoir || nouvelle ? { nom: nom.trim() || undefined, objectif: objectif.trim() || undefined, detail: detail.trim() || undefined } : {};
     const garde = type === 'hometrainer' ? { paliers: prevoir ? (paliersLus.length ? paliersLus : undefined) : s?.paliers } : { paliers: undefined, pctFtp: undefined };
-    await garderSeance({ ...s, ...base, ...textes, ...garde, coutKcal });
+    await garderSeance({ ...s, ...base, ...textes, ...garde, ...(props.avecIntensite ? { dure } : {}), coutKcal });
     props.fermer(true);
   }
 
@@ -201,6 +204,9 @@ export function FormulaireSeance(props: {
         <Champ libelle={`Ressenti (1 à 10)${s?.ressentiPrevu ? ` · prévu ${s.ressentiPrevu}` : ''}`}>
           <input inputMode="numeric" value={ressenti} onInput={(e) => setRessenti((e.target as HTMLInputElement).value)} />
         </Champ>
+      )}
+      {props.avecIntensite && (
+        <label class="case"><input type="checkbox" checked={dure} onChange={() => setDure(!dure)} /><span class="etire">Activité intense : plus de protéines ce jour-là</span></label>
       )}
       {cout && (
         <p>

@@ -9,10 +9,10 @@ export const idCourse = (debut: Jour, alimentId: string) => `${debut}|${alimentI
 export async function cocherCourse(semaine: Jour, debut: Jour, alimentId: string, coche: boolean) {
   const id = idCourse(debut, alimentId);
   const ancien = await db.courses.get(id);
-  await db.courses.put(horodater<CourseEnr>({ id, creeLe: ancien?.creeLe, semaine, alimentId, coche }));
+  await db.courses.put(horodater<CourseEnr>({ ...ancien, id, creeLe: ancien?.creeLe, semaine, alimentId, coche }));
 }
 
-/** Range les articles achetés : ils entrent au frigo, leurs cases se vident. */
+/** Range les articles achetés au frigo. Ils restent cochés dans la liste, marqués comme rangés. */
 export async function rangerCourses(articles: { debut: Jour; alimentId: string; grammes: number }[], frigo: Map<string, number | undefined>) {
   const t = maintenant();
   const ajouts = new Map<string, number>();
@@ -25,7 +25,7 @@ export async function rangerCourses(articles: { debut: Jour; alimentId: string; 
     }
     for (const a of articles) {
       const c = await db.courses.get(idCourse(a.debut, a.alimentId));
-      if (c) await db.courses.put({ ...c, coche: false, modifieLe: t });
+      if (c) await db.courses.put({ ...c, coche: false, rangeG: (c.rangeG ?? 0) + a.grammes, modifieLe: t });
     }
   });
 }

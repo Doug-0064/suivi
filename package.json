@@ -1,6 +1,6 @@
 {
   "name": "suivi",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Journal alimentaire, séances et poids, hors ligne",
   "scripts": {
     "dev": "vite",

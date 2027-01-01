@@ -1,18 +1,37 @@
 import { normaliser, type TypeUnite } from './aliments';
 import { ecartJours } from './dates';
 import { lireAliments, ONGLET_ALIMENTS, type AlimentImporte } from './import-aliments';
-import { JOURS_SEMAINE, TRAVAUX, type BlocPlan, type ChargeSemaine, type JourSemaine, type MenuType, type SeancePlan, type SemainePlan } from './plan';
+import { JOURS_SEMAINE, TRAVAUX, type BlocPlan, type ChargeSemaine, type JourSemaine, type MenuType, type SeancePlan, type SeanceType, type SemainePlan } from './plan';
 import { lirePaliers, type Palier } from './paliers';
 import type { TypeSeance, ValeursSeance } from './seances';
 import { ErreurValeur, lireLignes, lireOnglet, trouverOnglet, type DefOnglet, type ErreurLigne, type Ligne, type Lignes } from './tableur';
 
-/** Fichier personnel d'import du plan (section 9), 7 onglets tous facultatifs. */
+/** Fichier personnel d'import du plan (section 9), 8 onglets tous facultatifs. */
 
 const TYPES: TypeSeance[] = ['rando', 'velo', 'ski', 'renfo', 'cardio', 'hometrainer'];
 const CHARGES: ChargeSemaine[] = ['normale', 'dure', 'allegee'];
 const REPAS = ['petit-dejeuner', 'dejeuner', 'diner', 'collation'] as const;
+const TYPES_RANDO = ['rando', 'ski'] as const;
 const NATURES = ['plat', 'menu'] as const;
 const UNITES: TypeUnite[] = ['g', 'u'];
+
+const COLONNES_SEANCE: DefOnglet['colonnes'] = [
+  { nom: 'discipline', obligatoire: true, aide: 'type de séance', liste: TYPES },
+  { nom: 'travail', obligatoire: true, aide: 'type de travail', liste: TRAVAUX },
+  { nom: 'nom', obligatoire: true, aide: 'libellé affiché' },
+  { nom: 'objectif', obligatoire: false, aide: 'à quoi sert la séance ; mentionner FTP si elle sert à la mesurer ou la mettre à jour' },
+  { nom: 'duree_min', obligatoire: false, aide: 'durée en minutes' },
+  { nom: 'distance_km', obligatoire: false, aide: 'distance en km' },
+  { nom: 'denivele_m', obligatoire: false, aide: 'dénivelé positif en m' },
+  { nom: 'sac_kg', obligatoire: false, aide: 'poids du sac en kg' },
+  { nom: 'vitesse_kmh', obligatoire: false, aide: 'vitesse moyenne prévue (vélo)' },
+  { nom: 'pct_ftp', obligatoire: false, aide: 'home trainer : puissance visée en % de la FTP' },
+  { nom: 'paliers', obligatoire: false, aide: 'home trainer, durées et % de la FTP séparés par des points-virgules : 10 min 55 % ; 3 x (8 min 95 % + 4 min 55 %) ; 10 min 50 %' },
+  { nom: 'ressenti_prevu', obligatoire: false, aide: 'difficulté prévue de 1 à 10' },
+  { nom: 'dure', obligatoire: false, aide: 'oui si séance dure ; vide = non', liste: ['oui', 'non'] },
+  { nom: 'fixe', obligatoire: false, aide: 'oui = garde sa date et n\'est jamais allégée ; vide = non', liste: ['oui', 'non'] },
+  { nom: 'detail', obligatoire: false, aide: 'déroulé : échauffement, corps de séance, retour au calme' },
+];
 
 export const ONGLETS_PLAN: DefOnglet[] = [
   {
@@ -23,6 +42,14 @@ export const ONGLETS_PLAN: DefOnglet[] = [
       { nom: 'fin', obligatoire: true, aide: 'dernier jour, inclus' },
       { nom: 'glucides_g', obligatoire: true, aide: 'palier de glucides nets par jour, en g' },
       { nom: 'objectif', obligatoire: false, aide: 'texte libre' },
+      { nom: 'velo_duree_min', obligatoire: false, aide: 'vélo : durée de la sortie longue visée à la fin du bloc' },
+      { nom: 'velo_distance_km', obligatoire: false, aide: 'vélo : distance visée' },
+      { nom: 'velo_denivele_m', obligatoire: false, aide: 'vélo : dénivelé positif visé' },
+      { nom: 'rando_type', obligatoire: false, aide: 'rando (à pied) ou ski ; vide = comme dans la semaine type', liste: TYPES_RANDO },
+      { nom: 'rando_duree_min', obligatoire: false, aide: 'randonnée : durée visée à la fin du bloc' },
+      { nom: 'rando_distance_km', obligatoire: false, aide: 'randonnée : distance visée' },
+      { nom: 'rando_denivele_m', obligatoire: false, aide: 'randonnée : dénivelé positif visé' },
+      { nom: 'rando_sac_kg', obligatoire: false, aide: 'randonnée : poids du sac visé' },
     ],
   },
   {
@@ -37,21 +64,15 @@ export const ONGLETS_PLAN: DefOnglet[] = [
     nom: 'Seances',
     colonnes: [
       { nom: 'date', obligatoire: true, aide: 'jour de la séance (approximatif pour le ski)' },
-      { nom: 'discipline', obligatoire: true, aide: 'type de séance', liste: TYPES },
-      { nom: 'travail', obligatoire: true, aide: 'type de travail', liste: TRAVAUX },
-      { nom: 'nom', obligatoire: true, aide: 'libellé affiché' },
-      { nom: 'objectif', obligatoire: false, aide: 'à quoi sert la séance ; mentionner FTP si elle sert à la mesurer ou la mettre à jour' },
-      { nom: 'duree_min', obligatoire: false, aide: 'durée en minutes' },
-      { nom: 'distance_km', obligatoire: false, aide: 'distance en km' },
-      { nom: 'denivele_m', obligatoire: false, aide: 'dénivelé positif en m' },
-      { nom: 'sac_kg', obligatoire: false, aide: 'poids du sac en kg' },
-      { nom: 'vitesse_kmh', obligatoire: false, aide: 'vitesse moyenne prévue (vélo)' },
-      { nom: 'pct_ftp', obligatoire: false, aide: 'home trainer : puissance visée en % de la FTP' },
-      { nom: 'paliers', obligatoire: false, aide: 'home trainer, durées et % de la FTP séparés par des points-virgules : 10 min 55 % ; 3 x (8 min 95 % + 4 min 55 %) ; 10 min 50 %' },
-      { nom: 'ressenti_prevu', obligatoire: false, aide: 'difficulté prévue de 1 à 10' },
-      { nom: 'dure', obligatoire: false, aide: 'oui si séance dure ; vide = non', liste: ['oui', 'non'] },
-      { nom: 'fixe', obligatoire: false, aide: 'oui = garde sa date et n\'est jamais allégée ; vide = non', liste: ['oui', 'non'] },
-      { nom: 'detail', obligatoire: false, aide: 'déroulé : échauffement, corps de séance, retour au calme' },
+      ...COLONNES_SEANCE,
+    ],
+  },
+  {
+    nom: 'Semaine type',
+    colonnes: [
+      { nom: 'jour', obligatoire: true, aide: "lun à dim ; la semaine type remplit les semaines des blocs qui n'ont aucune ligne dans l'onglet Seances", liste: JOURS_SEMAINE },
+      { nom: 'suit_bloc', obligatoire: false, aide: "oui = sortie longue qui monte vers l'objectif du bloc ; vide = non, séance stable", liste: ['oui', 'non'] },
+      ...COLONNES_SEANCE,
     ],
   },
   {
@@ -108,6 +129,7 @@ export interface PlanLu {
   blocs: BlocPlan[];
   semaines: SemainePlan[];
   seances: SeancePlan[];
+  semaineType: SeanceType[];
   plafonds: { alimentId: string; quantite: number; type: TypeUnite }[];
   plats: PlatImporte[];
   /** platId provisoire « plat:<nom normalisé> » quand le plat vient du fichier. */
@@ -174,9 +196,9 @@ function resoudre(l: Ligne, index: Index): AlimentConnu {
   throw new ErreurValeur(`aliment « ${nom} » introuvable${p.length ? ` ; voulais-tu dire ${p.join(', ')} ?` : ''}`);
 }
 
-function valeurs(l: Ligne): ValeursSeance {
+function valeurs(l: Ligne, prefixe = ''): ValeursSeance {
   const v: ValeursSeance = {};
-  const n = (c: string) => l.nombre(c);
+  const n = (c: string) => l.nombre(prefixe + c);
   if (n('duree_min') !== undefined) v.dureeMin = n('duree_min');
   if (n('distance_km') !== undefined) v.distanceKm = n('distance_km');
   if (n('denivele_m') !== undefined) v.denivelePositifM = n('denivele_m');
@@ -234,6 +256,10 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
   const blocs: BlocPlan[] = [];
   lire('Blocs', (l) => {
     const b: BlocPlan = { nom: l.texteRequis('bloc'), debut: l.dateRequise('debut'), fin: l.dateRequise('fin'), glucidesG: l.nombreRequis('glucides_g'), objectif: l.texte('objectif') };
+    const velo = valeurs(l, 'velo_'), rando = valeurs(l, 'rando_'), typeRando = l.choix('rando_type', TYPES_RANDO);
+    if (Object.keys(velo).length) b.velo = velo;
+    if (Object.keys(rando).length) b.rando = rando;
+    if (typeRando) b.typeRando = typeRando;
     if (b.fin < b.debut) throw new ErreurValeur('la fin est avant le début');
     const chevauche = blocs.find((x) => b.debut <= x.fin && b.fin >= x.debut);
     if (chevauche) throw new ErreurValeur(`chevauche le bloc « ${chevauche.nom} »`);
@@ -260,7 +286,7 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
     }
   }
 
-  const seances = lire('Seances', (l): SeancePlan => {
+  const seance = (l: Ligne): Omit<SeancePlan, 'date'> => {
     const ressenti = l.nombre('ressenti_prevu');
     if (ressenti !== undefined && (ressenti < 1 || ressenti > 10)) throw new ErreurValeur('« ressenti_prevu » doit être entre 1 et 10');
     const type = l.choixRequis('discipline', TYPES);
@@ -275,7 +301,6 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
       paliers = lu.paliers;
     }
     return {
-      date: l.dateRequise('date'),
       type,
       travail: l.choixRequis('travail', TRAVAUX),
       nom: l.texteRequis('nom'),
@@ -288,7 +313,9 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
       fixe: l.ouiNon('fixe'),
       detail: l.texte('detail'),
     };
-  }).sort((a, b) => a.date.localeCompare(b.date));
+  };
+  const seances = lire('Seances', (l): SeancePlan => ({ date: l.dateRequise('date'), ...seance(l) })).sort((a, b) => a.date.localeCompare(b.date));
+  const semaineType = lire('Semaine type', (l): SeanceType => ({ jour: JOURS_SEMAINE.indexOf(l.choixRequis('jour', JOURS_SEMAINE)) as JourSemaine, suitBloc: l.ouiNon('suit_bloc'), ...seance(l) })).sort((a, b) => a.jour - b.jour);
 
   const plafonds = lire('Plafonds', (l) => {
     const a = resoudre(l, index);
@@ -370,6 +397,7 @@ export function lirePlan(classeur: Map<string, Lignes>, connus: Iterable<Aliment
     blocs,
     semaines,
     seances,
+    semaineType,
     plafonds,
     plats: [...plats.values()].map(({ enErreur: _, ...p }) => p),
     menus,

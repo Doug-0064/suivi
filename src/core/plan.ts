@@ -28,12 +28,19 @@ export interface BlocPlan {
   fin: Jour; // inclus
   glucidesG: number;
   objectif?: string;
+  // Objectifs de la sortie longue à la fin du bloc (3.2), facultatifs.
+  velo?: ValeursSeance;
+  rando?: ValeursSeance;
+  /** À pied ou à ski pendant ce bloc ; absent = comme dans la semaine type. */
+  typeRando?: 'rando' | 'ski';
 }
 
 export interface SemainePlan {
   debut: Jour; // lundi
   charge: ChargeSemaine;
   note?: string;
+  /** Allégée à la main : les séances importées de vélo, randonnée et ski sont réduites. */
+  reduite?: boolean;
 }
 
 export interface SeancePlan {
@@ -50,6 +57,13 @@ export interface SeancePlan {
   dure: boolean;
   fixe: boolean;
   detail?: string;
+}
+
+/** Séance de la semaine type, reprise dans toutes les semaines des blocs sans séances importées. */
+export interface SeanceType extends Omit<SeancePlan, 'date'> {
+  jour: JourSemaine;
+  /** Sortie longue : ses valeurs montent vers l'objectif du bloc. Sinon, elle reste stable. */
+  suitBloc?: boolean;
 }
 
 export type JourSemaine = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = lundi

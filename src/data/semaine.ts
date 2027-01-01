@@ -41,6 +41,37 @@ export async function entreeSemaine(base: Base, lundi: Jour, aujourdhui: Jour): 
   };
 }
 
+/**
+ * Activités « a priori » d'une semaine à valider. La semaine en cours et la suivante sont ajustées à la fatigue et aux
+ * sorties déjà faites ; les semaines plus lointaines restent celles du plan, et sans plan la semaine est vide.
+ */
+export async function preparerSemaine(base: Base, lundi: Jour, aujourdhui: Jour): Promise<Proposition> {
+  if (lundi <= ajouterJours(lundiDe(aujourdhui), 7)) {
+    const p = await proposer(base, lundi, aujourdhui);
+    if (p) return p;
+  }
+  const e = await entreeSemaine(base, lundi, aujourdhui);
+  const fin = ajouterJours(lundi, 6);
+  return {
+    lundi, mode: 'progression', charge: e?.planSemaines.find((s) => s.debut === lundi)?.charge ?? 'normale', signaux: [], raisons: [], avertissements: [], retirees: [],
+    seances: (e?.planSeances ?? []).filter((s) => s.date >= (e!.aPartirDe ?? lundi) && s.date <= fin).map((s) => ({ ...s, valeursPlan: s.valeurs })),
+  };
+}
+
+export async function semaineValidee(base: Base, lundi: Jour): Promise<boolean> {
+  const s = await base.semaines.get(lundi);
+  return !!s && !s.supprime && s.statut === 'validee';
+}
+
+/** Réglages de calcul d'une semaine : sans supplément de protéines si elle n'a pas été validée depuis la 3.2. */
+export const reglagesSemaine = <C extends { proteinesBonusIntenseG: number }>(c: C, s: SemaineEnr | undefined): C => (s?.proteinesIntenses ? c : { ...c, proteinesBonusIntenseG: 0 });
+
+/** Rouvre une semaine validée : ses activités redeviennent « a priori », ses repas restent en place jusqu'à la validation suivante. */
+export async function rouvrirSemaine(base: Base, lundi: Jour): Promise<void> {
+  const s = await base.semaines.get(lundi);
+  if (s) await base.semaines.put({ ...s, supprime: true, modifieLe: maintenant() });
+}
+
 export async function proposer(base: Base, lundi: Jour, aujourdhui: Jour): Promise<Proposition | undefined> {
   const e = await entreeSemaine(base, lundi, aujourdhui);
   return e ? proposerSemaine(e) : undefined;
@@ -93,6 +124,7 @@ export async function validerSemaine(base: Base, p: Proposition, aujourdhui: Jou
         creeLe: ancienne?.creeLe,
         debut: p.lundi,
         statut: 'validee',
+        proteinesIntenses: true,
         charge: p.charge,
         signaux: p.signaux,
         raisons: [...p.raisons, ...p.avertissements],

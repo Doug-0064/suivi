@@ -1,5 +1,5 @@
-import { additionner, MACROS_ZERO } from '../core/aliments';
-import { ajouterJours, jourLocal, lundiDe, type Jour } from '../core/dates';
+import { additionner } from '../core/aliments';
+import { jourLocal, lundiDe, type Jour } from '../core/dates';
 import { bilanDuJour, type BilanJour } from '../core/journee';
 import type { Macros } from '../core/objectif';
 import { palierGlucides, type BlocPlan } from '../core/plan';
@@ -10,7 +10,8 @@ import * as depot from '../data/depot';
 import { db } from '../data/depot';
 import { lignesVue, type LigneVue } from '../data/lignes';
 import type { BilanJourEnr, EntreeRepas, MenuProposeEnr, PlanEnr, Plat, Profil, Seance } from '../data/modele';
-import { ID_PLAN } from '../data/plan';
+import { lirePlanEnr } from '../data/plan';
+import { reglagesSemaine } from '../data/semaine';
 import { clesReglees, seancesAffichees } from '../data/seances-plan';
 
 export interface DonneesJour {
@@ -46,14 +47,14 @@ export async function donneesDuJour(jour: Jour, aujourdhui: Jour = jourLocal()):
     depot.entreesDuJour(jour),
     depot.seancesDuJour(jour),
     depot.pesees(),
-    lirePlan(),
+    lirePlanEnr(db),
     depot.bilanDuJourEnr(jour),
     db.semaines.get(lundiDe(jour)),
     clesReglees(),
     db.menusProposes.where('jour').equals(jour).toArray(),
   ]);
   const passe = jour < aujourdhui;
-  const c = palierGlucides(c0, plan?.blocs, jour);
+  const c = palierGlucides(reglagesSemaine(c0, semaine), plan?.blocs, jour);
   const menusType = depot.idsMenusType(plan);
   const seances = seancesAffichees(jour, enregistrees, plan, !!semaine && !semaine.supprime, cles, profil?.ftpW);
   const consomme = additionner(entrees.filter(depot.estConfirmee).map((e) => depot.apportEntree(e, cat, plats)));
@@ -80,41 +81,4 @@ export async function donneesDuJour(jour: Jour, aujourdhui: Jour = jourLocal()):
     prevu: additionner(lignes.filter((l) => !l.confirme).map((l) => l.apport)),
     menus: menus.filter((m) => !m.supprime && !m.annule && !m.refuse),
   };
-}
-
-export async function lirePlan(): Promise<PlanEnr | undefined> {
-  const p = await db.plan.get(ID_PLAN);
-  return p && !p.supprime ? p : undefined;
-}
-
-export interface JourSemaineVue {
-  jour: string;
-  seances: Seance[];
-  objectifKcal?: number;
-  /** Repas qui ont au moins une ligne prévue ou mangée. */
-  repas: number;
-}
-
-/** Les sept jours d'une semaine, avec l'objectif calorique de chaque jour. */
-export async function donneesSemaine(lundi: string, aujourdhui: Jour = jourLocal()) {
-  const jours = Array.from({ length: 7 }, (_, i) => ajouterJours(lundi, i));
-  const fin = jours[6];
-  const [profil, c0, pesees, plan, seances, semaine, cles, entrees] = await Promise.all([
-    depot.lireProfil(),
-    depot.lireCoefficients(),
-    depot.pesees(),
-    lirePlan(),
-    db.seances.where('jour').between(lundi, fin, true, true).toArray(),
-    db.semaines.get(lundi),
-    clesReglees(),
-    db.entrees.where('jour').between(lundi, fin, true, true).toArray(),
-  ]);
-  const prepa = semaine && !semaine.supprime ? semaine : undefined;
-  const vue: JourSemaineVue[] = jours.map((jour) => {
-    const s = seancesAffichees(jour, seances, plan, !!prepa, cles, profil?.ftpW);
-    const c = palierGlucides(c0, plan?.blocs, jour);
-    const b = profil ? bilanDuJour(jour, profil, pesees, jour < aujourdhui ? s.filter((x) => x.statut === 'faite') : s, MACROS_ZERO, c) : undefined;
-    return { jour, seances: s, objectifKcal: b?.objectif.kcal, repas: new Set(entrees.filter((e) => e.jour === jour && !e.supprime).map((e) => e.repas)).size };
-  });
-  return { profil, c: c0, pesees, plan, semaine: prepa, jours: vue, semainePlan: plan?.semaines.find((x) => x.debut === lundi) };
 }

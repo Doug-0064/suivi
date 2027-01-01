@@ -2,22 +2,31 @@ import { useState } from 'preact/hooks';
 import type { Jour } from '../core/dates';
 import { CITATION_CIQUAL } from '../data/catalogue';
 import { AjoutAliment, Aliments } from './aliments';
-import { Courses } from './courses';
+import { Entrainement } from './entrainement';
 import { Frigo } from './frigo';
 import { Menus } from './menus';
 import { Plats } from './plats';
+import { ReglageActivite } from './reglage-activite';
 import { Reglages } from './reglages';
+import { RepasSemaine } from './repas-semaine';
 import { Sauvegarde } from './sauvegarde';
 
-export type PagePlus = 'menu' | 'frigo' | 'courses' | 'menus' | 'ajout' | 'aliments' | 'plats' | 'reglages' | 'sauvegarde' | 'apropos';
+export type PagePlus = 'menu' | 'reglage-activite' | 'entrainement' | 'repas-semaine' | 'frigo' | 'menus' | 'ajout' | 'aliments' | 'plats' | 'reglages' | 'sauvegarde' | 'apropos';
 
 const GROUPES: { titre: string; pages: { id: PagePlus; titre: string; aide?: string }[] }[] = [
   {
+    titre: 'Activité',
+    pages: [
+      { id: 'reglage-activite', titre: 'Réglage', aide: 'Objectifs, blocs et semaine type' },
+      { id: 'entrainement', titre: 'Entraînement', aide: 'Progression sur plusieurs mois, Excel' },
+    ],
+  },
+  {
     titre: 'Repas',
     pages: [
+      { id: 'repas-semaine', titre: 'Repas de la semaine', aide: 'Les repas prévus et la liste de courses' },
       { id: 'frigo', titre: 'Mon frigo', aide: 'Ce que tu as, pour les menus' },
-      { id: 'courses', titre: 'Liste de courses', aide: 'D’après les menus prévus' },
-      { id: 'menus', titre: 'Menus', aide: 'Repas complets et ce que tu préfères' },
+      { id: 'menus', titre: 'Menus', aide: 'Tes repas enregistrés et ce que tu préfères' },
     ],
   },
   {
@@ -28,10 +37,10 @@ const GROUPES: { titre: string; pages: { id: PagePlus; titre: string; aide?: str
       { id: 'plats', titre: 'Plats', aide: 'Recettes maison, valeurs pour 100 g' },
     ],
   },
-  { titre: 'Application', pages: [{ id: 'reglages', titre: 'Réglages' }, { id: 'sauvegarde', titre: 'Sauvegarde' }, { id: 'apropos', titre: 'À propos' }] },
+  { titre: 'Application', pages: [{ id: 'reglages', titre: 'Réglages', aide: 'Profil, objectifs de poids, calculs' }, { id: 'sauvegarde', titre: 'Sauvegarde' }, { id: 'apropos', titre: 'À propos' }] },
 ];
 
-export function Plus(props: { page?: PagePlus; lundi?: Jour }) {
+export function Plus(props: { page?: PagePlus; lundi?: Jour; ouvrirActivite: (lundi: Jour) => void }) {
   const [page, setPage] = useState<PagePlus>(props.page ?? 'menu');
   const aller = (p: PagePlus) => {
     setPage(p);
@@ -59,7 +68,9 @@ export function Plus(props: { page?: PagePlus; lundi?: Jour }) {
         <h1 style={{ margin: 0 }}>{GROUPES.flatMap((g) => g.pages).find((p) => p.id === page)!.titre}</h1>
       </div>
       {page === 'frigo' && <Frigo />}
-      {page === 'courses' && <Courses lundi={props.lundi} />}
+      {page === 'reglage-activite' && <ReglageActivite />}
+      {page === 'entrainement' && <Entrainement ouvrirReglage={() => aller('reglage-activite')} />}
+      {page === 'repas-semaine' && <RepasSemaine lundi={props.lundi} ouvrirActivite={props.ouvrirActivite} ouvrirReglage={() => aller('reglage-activite')} />}
       {page === 'menus' && <Menus />}
       {page === 'ajout' && <AjoutAliment />}
       {page === 'aliments' && <Aliments />}
